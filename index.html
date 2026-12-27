@@ -1,0 +1,2071 @@
+<!DOCTYPE html>
+<!--
+EVENT HORIZON: MANDELBROT. MIT License.
+
+Copyright (c) 2026 JB
+Copyright (c) 2014 David Hoskins (hash functions hash12 and hash22, "Hash without Sine")
+Copyright (c) 2016 MJP (ACES tone mapping fit by Stephen Hill, from Baking Lab;
+                        Catmull-Rom history filter after the same author's version)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EVENT HORIZON: MANDELBROT</title>
+<style>
+  :root {
+    --ink: rgba(226, 240, 246, .92);
+    --dim: rgba(226, 240, 246, .56);
+    --line: rgba(226, 240, 246, .22);
+    --gold: #ffc163;
+    --hot: #ff4d7a;
+    --halo: rgba(0, 0, 0, .9); --veil: 1, 2, 6; --onink: #05070d;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  html[data-paper="1"] {
+    --ink: #17251a; --dim: rgba(23, 37, 26, .72); --line: rgba(23, 37, 26, .22); --gold: #b8370a; --hot: #c21f1f;
+    --halo: rgba(240, 250, 243, .95); --veil: 240, 250, 243; --onink: #f2fbf5;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #020308; overflow: hidden; color: var(--ink); font: 12px/1.5 var(--mono); }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+  /* ---- In-flight HUD ---- */
+  #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .6s; text-shadow: 0 0 6px var(--halo), 0 0 14px var(--halo); font-variant-numeric: tabular-nums; }
+  body.playing #hud { opacity: 1; }
+  .cluster, #opts { background: rgba(var(--veil), .78); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .cluster { padding: 14px 18px; position: absolute; bottom: clamp(28px, 7vh, 72px); }
+  #left { left: clamp(24px, 6vw, 96px); }
+  #right { right: clamp(24px, 6vw, 96px); text-align: right; }
+  .k { color: var(--dim); font-size: 11px; }
+  .v { font-size: 15px; }
+  #depth { font-size: clamp(22px, 2.4vw, 32px); line-height: 1.2; }
+  .row { margin-top: 8px; }
+  .bar { width: 190px; height: 4px; background: var(--line); margin: 5px 0 0 auto; }
+  .bar i { display: block; height: 100%; width: 100%; background: var(--ink); transform-origin: right; }
+  #brakeBar i { background: var(--gold); }
+  .low i { background: var(--hot) !important; }
+  #note { position: absolute; left: 50%; top: 72px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 9px 16px; text-align: center; font-size: 13px; color: var(--ink); background: rgba(var(--veil), .82); opacity: 0; }
+  #note b, #keys b { font-weight: 600; }
+
+  /* ---- Settings strip (always available) ---- */
+  #opts { padding: 3px 14px; position: fixed; top: 16px; right: 18px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 18px; z-index: 5; text-shadow: 0 0 6px var(--halo), 0 0 12px var(--halo); }
+  #opts button { color: var(--dim); font-size: 11px; padding: 6px 0; transition: color .15s; }
+  #opts button:hover { color: var(--ink); }
+  #opts b { font-weight: 500; color: var(--ink); }
+
+  /* ---- Start / pause / end panel ---- */
+  #panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 64px 20px clamp(20px, 5vh, 52px); text-align: center; overflow-y: auto; transition: opacity .4s, visibility .4s; background: linear-gradient(to top, rgba(var(--veil), .94), rgba(var(--veil), .82) 30%, rgba(var(--veil), 0) 58%); }
+  body.playing #panel { opacity: 0; visibility: hidden; }
+  h1 { font: 300 clamp(28px, 4.6vw, 60px)/1.05 "Helvetica Neue", "Segoe UI", system-ui, sans-serif; letter-spacing: .08em; margin-right: -.08em; }
+  #sub { margin-top: 10px; font-size: 14px; min-height: 21px; }
+  #worlds { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 20px; }
+  #worlds button { padding: 8px 14px; border: 1px solid var(--line); transition: border-color .15s, background .15s; }
+  #worlds button:hover { border-color: var(--ink); }
+  #worlds button[aria-checked="true"] { background: var(--ink); color: var(--onink); border-color: var(--ink); }
+  #starts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 20px; }
+  #go, #roam { min-width: 230px; padding: 13px 24px; border: 1px solid var(--ink); transition: background .2s, color .2s, border-color .2s; }
+  #starts b { display: block; font-size: 16px; font-weight: 600; }
+  #starts span:empty { display: none; }
+  #go { background: var(--ink); color: var(--onink); }
+  #go:hover, #roam:hover { background: var(--gold); border-color: var(--gold); color: var(--onink); }
+  body.paused #roam, body.paused:not(.choose) #worlds { display: none; }
+  html.free #right { visibility: hidden; }
+  #keys { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 20px; min-height: 18px; }
+  body.title #keys, body.over #keys { display: none; }
+  /* Your own equation: a sheet at the side, so that the world stays in view. */
+  #editor { display: none; position: fixed; left: 0; top: 0; bottom: 0; width: min(480px, 100vw); padding: 28px 30px; z-index: 6; overflow-y: auto; background: rgba(var(--veil), .93); }
+  body.editing #editor { display: block; } body.editing #panel { visibility: hidden; }
+  h2 { font: 300 24px/1.2 "Helvetica Neue", "Segoe UI", system-ui, sans-serif; letter-spacing: .06em; margin-bottom: 8px; }
+  #editor label { display: block; margin: 16px 0 5px; color: var(--dim); }
+  #editor input, #editor textarea { width: 100%; font: 13px/1.55 var(--mono); color: var(--ink); background: transparent; border: 1px solid var(--dim); border-radius: 0; padding: 9px 11px; resize: vertical; }
+  #editor input:focus, #editor textarea:focus { outline: 2px solid var(--gold); outline-offset: -1px; }
+  #edHelp { margin-top: 8px; color: var(--dim); } #edHelp b { font-weight: 500; color: var(--ink); }
+  #edExamples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; }
+  #edExamples button, #worlds .more { padding: 5px 10px; border: 1px dashed var(--dim); } #edExamples button:hover { border-color: var(--ink); }
+  #edSay { min-height: 36px; margin-top: 12px; color: var(--hot); font-size: 13px; }
+  #edDo { display: flex; gap: 10px; } #edDo button { padding: 11px 20px; border: 1px solid var(--ink); } #edDo #edBuild { flex: 1; background: var(--ink); color: var(--onink); font-weight: 600; }
+  #edDo button:hover { background: var(--gold); border-color: var(--gold); color: var(--onink); }
+  /* Touch: a few buttons to hold; dragging anywhere else looks around. */
+  #pads { display: none; position: fixed; left: 12px; right: 12px; bottom: 18px; z-index: 4; justify-content: center; gap: 8px; }
+  #pads button { flex: 1; max-width: 120px; min-height: 48px; background: rgba(var(--veil), .78); border: 1px solid var(--line); touch-action: none; -webkit-user-select: none; user-select: none; }
+  html:not(.free) #pads .roam, html.free #pads .fall { display: none; }
+  @media (pointer: coarse) { body.playing #pads { display: flex; } .cluster { bottom: 84px; } }
+  #fail { position: fixed; inset: 0; display: none; place-items: center; padding: 30px; background: #020308; z-index: 9; text-align: center; font-size: 14px; white-space: pre-wrap; }
+  @media (max-width: 760px) {
+    .bar { width: 110px; } .cluster { padding: 10px 12px; } #left { left: 12px; } #right { right: 12px; }
+    #opts { left: 12px; right: 12px; top: 10px; justify-content: center; gap: 0 14px; } #note { top: 84px; }
+    #worlds button { padding: 7px 10px; } #go, #roam { min-width: 0; flex: 1 1 150px; padding: 11px 12px; }
+  }
+  @media (max-height: 560px) { #worlds, #starts, #keys { margin-top: 10px; } #sub { margin-top: 4px; } #go, #roam { padding: 7px 18px; } h1 { font-size: 26px; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js" } }
+</script>
+</head>
+<body>
+<div id="hud" aria-hidden="true">
+  <div id="note"></div>
+  <div id="left" class="cluster">
+    <div class="k">ZOOM</div><div id="depth">×1</div>
+    <div class="row"><span class="k">SPEED</span> <span class="v" id="vel">0</span></div>
+  </div>
+  <div id="right" class="cluster">
+    <div class="k">SCORE <span id="mult">×1.0</span></div><div class="v" id="score">0</div>
+    <div class="row k">SHIELD</div><div class="bar" id="hullBar"><i></i></div>
+    <div class="row k">BRAKE</div><div class="bar" id="brakeBar"><i></i></div>
+  </div>
+</div>
+
+<div id="panel">
+  <h1 id="title">EVENT HORIZON</h1>
+  <p id="sub"></p>
+  <div id="worlds" role="radiogroup" aria-label="World"></div>
+  <div id="starts">
+    <button id="go"><b id="goText">FALL</b><span id="goSub">steer, dodge, score</span></button>
+    <button id="roam"><b>EXPLORE</b><span>fly freely, stop anywhere</span></button>
+  </div>
+  <div id="keys"></div>
+</div>
+
+<form id="editor" autocomplete="off">
+  <h2>YOUR OWN WORLD</h2>
+  <p>Write what happens to a point in one step. The game repeats it for ever and shows what stays together.</p>
+  <label for="edName">Name</label><input id="edName" maxlength="22" placeholder="MY WORLD">
+  <label for="edText">Formula</label><textarea id="edText" rows="9" spellcheck="false" autocapitalize="off" aria-describedby="edHelp edSay"></textarea>
+  <p id="edHelp">One line each for x, y and z. x0, y0, z0 is the point you started from. Extra lines may name helpers, such as <b>r = sqrt(x^2 + y^2 + z^2)</b>. LaTeX copied from Wikipedia works too. You can use sin, cos, tan, asin, acos, atan2, sqrt, abs, min, max, mod, floor, exp, log, pi.</p>
+  <div id="edExamples"><span>Try one:</span></div>
+  <p id="edSay" role="alert"></p>
+  <div id="edDo"><button type="submit" id="edBuild">BUILD</button><button type="button" id="edClose">BACK</button><button type="button" id="edDelete">DELETE</button></div>
+</form>
+
+<div id="pads">
+  <button class="fall" data-key="ShiftLeft">BOOST</button><button class="fall" data-key="Space">BRAKE</button>
+  <button class="roam" data-key="KeyW">FORWARD</button><button class="roam" data-key="KeyS">BACK</button>
+  <button class="roam" data-zoom="1">SHRINK</button><button class="roam" data-zoom="-1">GROW</button>
+  <button id="padPause">PAUSE</button>
+</div>
+
+<div id="opts">
+  <button id="oForm"></button><button id="oQuality"></button><button id="oFar"></button><button id="oLook"></button><button id="oStars"></button><button id="oVisor"></button><button id="oSound"></button>
+</div>
+<div id="fail" role="alert"></div>
+<script>
+  function fail(msg) { var f = document.getElementById('fail'); f.style.display = 'grid'; f.textContent = msg; }
+</script>
+
+<script type="module" onerror="fail('Could not load Three.js from the CDN. Check your connection and reload.')">
+import * as THREE from 'three';
+
+/* =====================================================================================
+   HOW THE INFINITE FALL WORKS
+   -------------------------------------------------------------------------------------
+   There is one fractal: the set of points c whose orbit  z -> F(z) + c  stays bounded.
+   Zooming in normally hits a floating-point wall. Instead, the camera is stored as an orbit:
+
+       z(p) = Z + J p        c(p) = C + Q p          p = position in "body units"
+
+   The camera is always at p = 0. At the surface Z = C = its position and J = Q = its size.
+   Each time the visible neighbourhood is small enough for F to act on it linearly, one
+   iteration is applied to the whole neighbourhood, on the CPU, in double precision:
+
+       Z <- F(Z) + C         J <- F'(Z) J + Q
+
+   This changes nothing in the picture (every point has simply done one iteration already),
+   but it magnifies J by |F'|. So J always stays in a comfortable range while the true scale
+   shrinks for ever: 1e-20, 1e-300, 1e-100000. It costs the GPU nothing, because it only
+   runs the last dozen or so iterations, the ones that decide what you can actually see.
+
+   The distance field exists twice, in GLSL (rendering) and JS (collision, guidance). Both
+   read the same Z, J, C, Q and shape parameters, so they describe the same geometry.
+   ===================================================================================== */
+const REACH = 7;                // neighbourhood radius that must stay linear (body units)
+const BODY = 0.05;              // collision threshold: the player's radius (body units)
+const AHEAD = 3.2;              // the body shrinks to keep the ground about this far ahead
+
+/* =====================================================================================
+   STRUCTURE REGISTRY
+   -------------------------------------------------------------------------------------
+   A structure is one iteration of a formula, given in GLSL and JS. The infinite zoom,
+   collision and guidance all derive from it, so any such formula works. Append an entry
+   here, or call EVENT_HORIZON.registerStructure({...}) in the console.
+     glsl   : statements that update  vec3 z  and the running derivative  float dr.
+              Available: c, eta (|dc/dp|) and the parameters  vec4 uParam
+     glslDE : distance expression from  r = |z|  and dr
+     js     : (z, c, out, q) => |F'(z)|,  writes F(z) + c into out
+     jsDE   : (r, dr) => distance
+     stride : optional, how far below the true distance the estimate stays (1 = exact)
+     shadow : false for caves, where a single sun would only add specks: occlusion does it all
+     level  : optional, log |z| at which z^n + c counts as outside; must be high enough for z^n to outweigh c
+     smooth : optional, smaller = rounder shapes (default .16)
+     param  : dive number => [4 numbers], fixed for the whole dive so that nothing you are
+              looking at changes shape while you approach it.
+     start  : position, body size and up direction for the first frame
+     span   : typical |z| on the surface, normalises the colouring
+     stretches : true if F is not conformal; guidance then avoids zones that smear
+   ===================================================================================== */
+const cubeJS = z => { const x = Math.abs(z[0]) - 1, y = Math.abs(z[1]) - 1, w = Math.abs(z[2]) - 1; return Math.hypot(Math.max(x, 0), Math.max(y, 0), Math.max(w, 0)) + Math.min(Math.max(x, y, w), 0); };
+const aux = { sum: 0, dr: 1 };      // JS twin of aux in map(): for formulas that need one more running sum
+/* Rainbow: the colour of the first fold, the second, the third ... then from the start again. */
+const HUES = [[.80, .02, .03], [.85, .22, .01], [.80, .58, .02], [.05, .46, .06], [.01, .42, .52], [.03, .08, .70], [.52, .02, .55]];
+const STRUCTURES = [
+  { // Mandelbox: fold space at the faces of a cube, invert it in a sphere, scale, repeat.
+    // Every step is conformal (keeps angles), so edges stay crisp at any depth.
+    name: 'MANDELBOX', about: 'Fold space into a box, then into a sphere, forever', bail: 40, span: 3, look: 'VERDIGRIS',
+    lib: `
+// The set fits in a cube of half size 6, but orbits that belong to it may swing out to 8 and come back.
+// The last iteration is closed with that larger cube; a smaller one would punch holes that do not exist.
+float hull(vec3 p) { vec3 q = abs(p) - 8.0; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0); }`,
+    param: () => [2, .25, 1, 0],            // the standard Mandelbox: scale 2, inner radius 1/2 (squared here), fold 1
+    start: { at: [8.2, -14.5, 9.0], size: 5.2, up: [0, 0, 1] },
+    glsl: `
+    z = clamp(z, -1.0, 1.0) * 2.0 - z;                                     // box fold
+    float r2 = dot(z, z);
+    float k = uParam.x * (r2 < uParam.y ? uParam.z / uParam.y : r2 < uParam.z ? uParam.z / r2 : 1.0);  // sphere fold
+    z = z * k + c;
+    dr = dr * abs(k) + eta;`,
+    smooth: 24.0, glslDE: 'max(hull(zo) / was, (hull(z) - 10.0 * fx) / dr)',
+    js(z, c, out, q) {
+      const f = v => Math.min(1, Math.max(-1, v)) * 2 - v, x = f(z[0]), y = f(z[1]), w = f(z[2]), r2 = x * x + y * y + w * w;
+      const k = q[0] * (r2 < q[1] ? q[2] / q[1] : r2 < q[2] ? q[2] / r2 : 1);
+      out[0] = x * k + c[0]; out[1] = y * k + c[1]; out[2] = w * k + c[2];
+      return Math.abs(k);
+    },
+    jsDE(r, dr, z) {
+      const h = 8, x = Math.abs(z[0]) - h, y = Math.abs(z[1]) - h, w = Math.abs(z[2]) - h;
+      return (Math.hypot(Math.max(x, 0), Math.max(y, 0), Math.max(w, 0)) + Math.min(Math.max(x, y, w), 0)) / dr;
+    },
+  },
+  { // Mandelbulb: z^8 + c. DE = 0.5 * ln(r) * r / dr.
+    // z^8 multiplies both angles by 8. Written as three complex squarings per angle this needs
+    // no acos, atan, sin, cos or pow, which makes it several times faster than the usual form.
+    name: 'MANDELBULB', about: 'The Mandelbrot set, grown into three dimensions', bail: 4, span: 1, stretches: true, stride: 1.5,
+    param: () => [8, 0, 0, 0],
+    start: { at: [.75, -1.95, 1.45], size: .80, up: [0, 0, 1] },
+    glsl: `
+    float w2 = max(dot(z.xy, z.xy), 1e-18), iw = inversesqrt(w2), r2 = r * r;
+    vec2 a = vec2(z.z, w2 * iw), b = z.xy * iw;                            // polar angle (length r), azimuth (length 1)
+    a = vec2(a.x * a.x - a.y * a.y, 2.0 * a.x * a.y); b = vec2(b.x * b.x - b.y * b.y, 2.0 * b.x * b.y);
+    a = vec2(a.x * a.x - a.y * a.y, 2.0 * a.x * a.y); b = vec2(b.x * b.x - b.y * b.y, 2.0 * b.x * b.y);
+    a = vec2(a.x * a.x - a.y * a.y, 2.0 * a.x * a.y); b = vec2(b.x * b.x - b.y * b.y, 2.0 * b.x * b.y);
+    dr = dr * 8.0 * r2 * r2 * r2 * r + eta;
+    z = vec3(a.y * b, a.x) + c;`,
+    glslDE: '0.5 * (log(max(r, 1e-6)) - lv) * r / dr',
+    js(z, c, out) {
+      const x = z[0], y = z[1], w = z[2], r2 = Math.max(x * x + y * y + w * w, 1e-18), r = Math.sqrt(r2), rho = Math.max(Math.sqrt(x * x + y * y), 1e-9);
+      let a = w / r, b = rho / r, p = x / rho, q = y / rho, t;
+      for (let i = 0; i < 3; i++) { t = a * a - b * b; b = 2 * a * b; a = t; t = p * p - q * q; q = 2 * p * q; p = t; }
+      const r7 = r2 * r2 * r2 * r, r8 = r7 * r;
+      out[0] = r8 * b * p + c[0]; out[1] = r8 * b * q + c[1]; out[2] = r8 * a + c[2];
+      return 8 * r7;
+    },
+    jsDE: (r, dr) => .5 * Math.log(Math.max(r, 1.0001)) * r / dr,
+  },
+  /* The next four are built from one fixed map, the same for every point ("fixed: true"), instead
+     of adding c each time. zo and was are z and dr one iteration earlier. */
+  { // Menger sponge: fold into one corner, enlarge three times. What remains at the end is a cube.
+    name: 'MENGER SPONGE', about: 'Every cube loses its middle, at every size', bail: 14, span: 1.2, fixed: true, look: 'TERRACOTTA',
+    param: () => [3, 0, 0, 0], start: { at: [1.75, -2.75, 1.75], size: 1.05, up: [0, 0, 1] },
+    lib: `
+float cube(vec3 p) { vec3 q = abs(p) - 1.0; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0); }`,
+    glsl: `
+    z = abs(z);
+    if (z.x < z.y) z.xy = z.yx;
+    if (z.x < z.z) z.xz = z.zx;
+    if (z.y < z.z) z.yz = z.zy;
+    z.z = abs(z.z - 1.0 / 3.0) + 1.0 / 3.0;                                // the folds are continuous, and so is the colour
+    z = z * 3.0 - 2.0;
+    dr = dr * 3.0;`,
+    glslDE: 'max(cube(zo) / was, (cube(z) - fx) / dr)',
+    js(z, c, out) {
+      const [x, y, w] = [Math.abs(z[0]), Math.abs(z[1]), Math.abs(z[2])].sort((a, b) => b - a);
+      out[0] = x * 3 - 2; out[1] = y * 3 - 2; out[2] = Math.abs(w - 1 / 3) * 3 - 1; return 3;
+    },
+    jsDE: (r, dr, z) => cubeJS(z) / dr,
+  },
+  { // Sierpinski tetrahedron: three mirror folds, enlarge twice. What remains is a tetrahedron.
+    name: 'SIERPINSKI', about: 'Four pyramids in every pyramid', bail: 14, span: 1.4, fixed: true, look: 'GLACIER',
+    param: () => [2, 0, 0, 0], start: { at: [1.5, -2.6, 1.15], size: .95, up: [0, 0, 1] },
+    lib: `
+float tetra(vec3 p) { return (max(abs(p.x + p.y) - p.z, abs(p.x - p.y) + p.z) - 1.0) * 0.57735; }`,
+    glsl: `
+    if (z.x + z.y < 0.0) z.xy = -z.yx;
+    if (z.x + z.z < 0.0) z.xz = -z.zx;
+    if (z.y + z.z < 0.0) z.yz = -z.zy;
+    z = z * 2.0 - 1.0;
+    dr = dr * 2.0;`,
+    glslDE: 'max(tetra(zo) / was, (tetra(z) - fx * 0.6) / dr)',
+    js(z, c, out) {
+      let [x, y, w] = z, t;
+      if (x + y < 0) { t = x; x = -y; y = -t; } if (x + w < 0) { t = x; x = -w; w = -t; } if (y + w < 0) { t = y; y = -w; w = -t; }
+      out[0] = x * 2 - 1; out[1] = y * 2 - 1; out[2] = w * 2 - 1; return 2;
+    },
+    jsDE: (r, dr, z) => (Math.max(Math.abs(z[0] + z[1]) - z[2], Math.abs(z[0] - z[1]) + z[2]) - 1) * .57735 / dr,
+  },
+  { // Quaternion Julia set: q^2 + k. With the fourth component of k at zero, squaring keeps the
+    // slice w = 0 inside itself, so three numbers are enough.
+    name: 'QUATERNION JULIA', about: 'One formula in four dimensions, sliced into ours', bail: 40, span: 1, fixed: true, stretches: true, degree: 2, stride: 1.2, smooth: .80, level: .60, look: 'CORAL',
+    param: () => [-.125, -.256, .847, 0], start: { at: [1.1, -2.2, 1.3], size: .85, up: [0, 0, 1] },
+    glsl: `
+    dr = dr * 2.0 * r;
+    z = vec3(z.x * z.x - z.y * z.y - z.z * z.z, 2.0 * z.x * z.yz) + uParam.xyz;`,
+    glslDE: '0.5 * (log(max(r, 1e-6)) - lv) * r / dr',
+    js(z, c, out, q) {
+      const x = z[0], y = z[1], w = z[2];
+      out[0] = x * x - y * y - w * w + q[0]; out[1] = 2 * x * y + q[1]; out[2] = 2 * x * w + q[2]; return 2 * Math.hypot(x, y, w);
+    },
+    jsDE: (r, dr) => .5 * Math.log(Math.max(r, 1.0001)) * r / dr,
+  },
+  { // Apollonian sphere packing, inside out: a ball of rock hollowed out by infinitely many
+    // touching bubbles. Four equal bubbles sit in a tetrahedron; reflecting them in the spheres
+    // that cut them at right angles (one in the middle, one behind each face) makes all others.
+    // Reflections in spheres keep angles, so the detail stays perfectly round at any depth.
+    // The ball is cut a little small (2.3 instead of 3.146), which slices the big bubbles open.
+    name: 'APOLLONIAN CAVES', about: 'Bubbles fill every gap between bubbles', shadow: false, tint: 'scale', bail: 60, span: 2.6, fixed: true, look: 'GILT',
+    param: () => [1.035, 2.3, 0, 0], start: { at: [2.5, -4.1, 2.5], size: 1.75, up: [0, 0, 1] },
+    lib: `
+vec3 toFace(vec3 z) {                    // mirror folds: into the quarter of the face at -(1, 1, 1)
+  if (z.x + z.y > 0.0) z.xy = -z.yx;
+  if (z.x + z.z > 0.0) z.xz = -z.zx;
+  if (z.y + z.z > 0.0) z.yz = -z.zy;
+  return z;
+}
+float bubble(vec3 z) {                   // distance to the nearest of the four bubbles, negative inside
+  return sqrt(min(min(dot(z - vec3(1, 1, 1), z - vec3(1, 1, 1)), dot(z - vec3(1, -1, -1), z - vec3(1, -1, -1))),
+    min(dot(z - vec3(-1, 1, -1), z - vec3(-1, 1, -1)), dot(z - vec3(-1, -1, 1), z - vec3(-1, -1, 1))))) - 1.41421 * uParam.x;
+}
+// An inversion is not linear, so b / dr alone would overshoot. The full aux is the worst case, half of it holds in practice.
+float unbend(float b, float dr, float aux) { return b > 0.0 ? 1.0 / (dr / b + 0.5 * aux) : b / dr; }`,
+    glsl: `
+    z = toFace(z);
+    float r2 = dot(z, z), k = 1.0 / max(r2, 1e-9);
+    if (k > 1.0) { aux += dr / sqrt(r2); z *= k; }                         // aux: how much the inversions bend space
+    else {
+      vec3 v = z + 5.44949; k = 79.1918 / dot(v, v);
+      if (k <= 1.0) break;                                                 // inside no mirror: the orbit has arrived
+      aux += dr / length(v); z = v * k - 5.44949;
+    }
+    dr *= k;`,
+    glslDE: 'max(unbend(-bubble(z) - .4 * fx, dr, aux), (length(c) - uParam.y) / max(eta, 1e-30))',
+    js(z, c, out) {
+      let [x, y, w] = z, t;
+      if (x + y > 0) { t = x; x = -y; y = -t; } if (x + w > 0) { t = x; x = -w; w = -t; } if (y + w > 0) { t = y; y = -w; w = -t; }
+      const r2 = x * x + y * y + w * w; let k = 1 / Math.max(r2, 1e-9), o = 0;
+      if (k > 1) aux.sum += aux.dr / Math.sqrt(r2);
+      else {
+        const v2 = (x + 5.44949) ** 2 + (y + 5.44949) ** 2 + (w + 5.44949) ** 2; k = 79.1918 / v2;
+        if (k <= 1) k = 1; else { o = 5.44949; aux.sum += aux.dr / Math.sqrt(v2); }
+      }
+      out[0] = (x + o) * k - o; out[1] = (y + o) * k - o; out[2] = (w + o) * k - o; return k;
+    },
+    jsDE(r, dr, [x, y, w], c, eta) {
+      const d = (a, b, e) => (x - a) ** 2 + (y - b) ** 2 + (w - e) ** 2;
+      const b = Math.sqrt(Math.min(d(1, 1, 1), d(1, -1, -1), d(-1, 1, -1), d(-1, -1, 1))) - 1.41421 * W.q[0];
+      return Math.max(b < 0 ? 1 / (dr / -b + .5 * aux.sum) : -b / dr, (Math.hypot(...c) - W.q[1]) / Math.max(eta, 1e-300));
+    },
+  },
+];
+
+/* =====================================================================================
+   YOUR OWN EQUATIONS
+   -------------------------------------------------------------------------------------
+   Text such as   x = x^3 - 3x(y^2 + z^2) + x0   is parsed into a tree, and the tree is written
+   out twice: as GLSL for the picture and as JavaScript for the flight. Nothing that was typed
+   is ever run as it is. Everything else a world needs (size, start, how fast the formula
+   stretches space, where the surface lies) is measured by trying the formula out.
+   ===================================================================================== */
+const FN = {   // name: [arguments, GLSL, JavaScript, derivatives]
+  sin: [1, a => 'sin(' + a + ')', Math.sin, a => [['cos', a]]], cos: [1, a => 'cos(' + a + ')', Math.cos, a => [['neg', ['sin', a]]]],
+  tan: [1, a => 'tan(' + a + ')', Math.tan, a => [['/', 1, ['^', ['cos', a], 2]]]],
+  asin: [1, a => 'asin(clamp(' + a + ', -1.0, 1.0))', x => Math.asin(clamp(x, -1, 1)), a => [['/', 1, ['sqrt', ['-', 1, ['^', a, 2]]]]]],
+  acos: [1, a => 'acos(clamp(' + a + ', -1.0, 1.0))', x => Math.acos(clamp(x, -1, 1)), a => [['neg', ['/', 1, ['sqrt', ['-', 1, ['^', a, 2]]]]]]],
+  atan: [1, a => 'atan(' + a + ')', Math.atan, a => [['/', 1, ['+', 1, ['^', a, 2]]]]],
+  atan2: [2, (a, b) => 'atan2_(' + a + ', ' + b + ')', Math.atan2, (a, b) => { const d = ['+', ['^', a, 2], ['^', b, 2]]; return [['/', b, d], ['neg', ['/', a, d]]]; }],
+  sqrt: [1, a => 'sqrt(max(' + a + ', 0.0))', x => Math.sqrt(Math.max(x, 0)), a => [['/', .5, ['sqrt', a]]]],
+  abs: [1, a => 'abs(' + a + ')', Math.abs, a => [['sign', a]]], sign: [1, a => 'sign(' + a + ')', Math.sign, () => [0]],
+  exp: [1, a => 'exp(min(' + a + ', 60.0))', x => Math.exp(Math.min(x, 60)), a => [['exp', a]]],
+  log: [1, a => 'log(max(' + a + ', 1e-20))', x => Math.log(Math.max(x, 1e-20)), a => [['/', 1, a]]],
+  floor: [1, a => 'floor(' + a + ')', Math.floor, () => [0]], mod: [2, (a, b) => 'mod(' + a + ', ' + b + ')', (a, b) => a - b * Math.floor(a / b), () => [1, 0]],
+  min: [2, (a, b) => 'min(' + a + ', ' + b + ')', Math.min, (a, b) => [['step', a, b], ['step', b, a]]],
+  max: [2, (a, b) => 'max(' + a + ', ' + b + ')', Math.max, (a, b) => [['step', b, a], ['step', a, b]]],
+  step: [2, (a, b) => 'step(' + a + ', ' + b + ')', (a, b) => b < a ? 0 : 1, () => [0, 0]],
+};
+const ALIAS = { arctan: 'atan', arcsin: 'asin', arccos: 'acos', arctan2: 'atan2', ln: 'log', sgn: 'sign' }, INPUTS = ['x', 'y', 'z', 'x0', 'y0', 'z0'];
+
+/* Pasted text comes in many dresses: LaTeX, typographic signs, arrows. This makes it plain. */
+function plainMath(t) {
+  t = t.replace(/\{\s*\\displaystyle([^\n]*)\}/g, '$1').replace(/\\(?:left|right|big|Big|bigl|bigr)|\\[,;! ]|\\q?quad|<\/?math[^>]*>|\$/g, ' ').replace(/\\(?:to|mapsto|rightarrow)(?![a-z])|→|↦|->|:=/g, '=').replace(/\\(?:cdot|times)|[·×∙]/g, '*');
+  for (let i = 0; i < 40 && /\\frac/.test(t); i++) t = t.replace(/\\frac\s*(\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})\s*(\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})/, '($1/$2)').replace(/\\frac\s*(\d)\s*(\d)/, '($1/$2)');
+  const up = '⁰¹²³⁴⁵⁶⁷⁸⁹', low = '₀₁₂₃₄₅₆₇₈₉';
+  return t.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, m => '^' + [...m].map(c => up.indexOf(c)).join('')).replace(/[₀₁₂₃₄₅₆₇₈₉]/g, c => low.indexOf(c))
+    .replace(/_[ \t]*(?:0|\{[ \t]*0[ \t]*\})/g, '0').replace(/[−–]/g, '-').replace(/\*\*/g, '^').replace(/π|\\pi/g, ' pi ').replace(/θ|\\theta/g, ' theta ').replace(/φ|ϕ|\\(?:var)?phi/g, ' phi ')
+    .replace(/√/g, 'sqrt').replace(/[{\[]/g, '(').replace(/[}\]]/g, ')').replace(/\\([a-z]+)/g, ' $1 ');
+}
+/* Expression -> tree. A tree is a number, a name, or [operation, ...trees]. */
+function parseMath(text, names) {
+  const tokens = []; let rest = text;
+  while ((rest = rest.trimStart())) {
+    let m = /^(\d+\.?\d*|\.\d+)(e[-+]?\d+)?/i.exec(rest);
+    if (m) { tokens.push(+m[0]); rest = rest.slice(m[0].length); continue; }
+    m = /^[A-Za-z][A-Za-z0-9_]*/.exec(rest);
+    if (m) {                                               // "xy" means x times y: take the longest name that is known
+      let w = m[0]; while (w && !(names.includes(w) || FN[ALIAS[w] || w] || w === 'pi')) w = w.slice(0, -1);
+      if (!w) throw Error('I don\'t know "' + m[0] + '". Define it on a line of its own, such as ' + m[0] + ' = 2');
+      tokens.push(w); rest = rest.slice(w.length); continue;
+    }
+    if (!/^[-+*/^(),|]/.test(rest)) throw Error('I can\'t read "' + rest[0] + '"');
+    tokens.push(rest[0]); rest = rest.slice(1);
+  }
+  let i = 0; const peek = () => tokens[i], eat = t => { if (peek() !== t) throw Error(peek() === undefined ? 'Something is missing at the end' : 'Expected "' + t + '" before "' + peek() + '"'); i++; };
+  const starts = t => typeof t === 'number' || t === '(' || (typeof t === 'string' && /^[A-Za-z]/.test(t));
+  const sum = () => { let a = product(); while (peek() === '+' || peek() === '-') { const o = tokens[i++]; a = [o, a, product()]; } return a; };
+  const product = () => { let a = unary(); for (;;) { if (peek() === '*' || peek() === '/') { const o = tokens[i++]; a = [o, a, unary()]; } else if (starts(peek())) a = ['*', a, power()]; else return a; } };
+  const unary = () => { if (peek() === '-') { i++; return ['neg', unary()]; } if (peek() === '+') { i++; return unary(); } return power(); };
+  const power = () => { const a = atom(); if (peek() === '^') { i++; return ['^', a, unary()]; } return a; };
+  const atom = () => {
+    const t = tokens[i++];
+    if (typeof t === 'number') return t;
+    if (t === '(') { const a = sum(); eat(')'); return a; }
+    if (t === '|') { const a = sum(); eat('|'); return ['abs', a]; }
+    if (t === 'pi') return Math.PI;
+    if (names.includes(t)) return t;
+    const f = ALIAS[t] || t;
+    if (FN[f]) {
+      let e = null; if (peek() === '^') { i++; e = atom(); }                // sin^2(x)
+      let args; if (peek() === '(') { i++; args = [sum()]; while (peek() === ',') { i++; args.push(sum()); } eat(')'); } else args = [power()];      // sin x
+      const name = f === 'atan' && args.length === 2 ? 'atan2' : f;
+      if (args.length !== FN[name][0]) throw Error(name + ' needs ' + FN[name][0] + ' value' + (FN[name][0] > 1 ? 's' : ''));
+      return e === null ? [name, ...args] : ['^', [name, ...args], e];
+    }
+    throw Error(t === undefined ? 'Something is missing at the end' : 'Unexpected "' + t + '"');
+  };
+  const tree = sum(); if (i < tokens.length) throw Error('Unexpected "' + peek() + '"'); return tree;
+}
+const num = v => typeof v === 'number';
+function simplify(t) {
+  if (!Array.isArray(t)) return t;
+  const [o, ...r] = t, [a, b] = r.map(simplify);
+  if (o === 'neg') return num(a) ? -a : [o, a];
+  if (num(a) && (r.length < 2 || num(b))) { const v = { '+': a + b, '-': a - b, '*': a * b, '/': a / b, '^': Math.pow(a, b) }[o] ?? FN[o]?.[2](a, b); if (Number.isFinite(v)) return v; }
+  if (o === '+') return a === 0 ? b : b === 0 ? a : [o, a, b];
+  if (o === '-') return b === 0 ? a : a === 0 ? ['neg', b] : [o, a, b];
+  if (o === '*') return a === 0 || b === 0 ? 0 : a === 1 ? b : b === 1 ? a : [o, a, b];
+  if (o === '/') return a === 0 ? 0 : b === 1 ? a : [o, a, b];
+  if (o === '^') return b === 0 ? 1 : b === 1 ? a : [o, a, b];
+  return r.length > 1 ? [o, a, b] : [o, a];
+}
+/* Derivative of a tree; d(name) gives the derivative of a name. */
+function derive(t, d) {
+  if (num(t)) return 0;
+  if (!Array.isArray(t)) return d(t);
+  const [o, a, b] = t, A = derive(a, d), B = b === undefined ? 0 : derive(b, d);
+  const v = o === 'neg' ? ['neg', A] : o === '+' || o === '-' ? [o, A, B] : o === '*' ? ['+', ['*', A, b], ['*', a, B]]
+    : o === '/' ? ['-', ['/', A, b], ['/', ['*', a, B], ['^', b, 2]]]
+    : o === '^' ? (num(simplify(b)) ? ['*', ['*', b, ['^', a, ['-', b, 1]]], A] : ['*', t, ['+', ['*', B, ['log', a]], ['*', b, ['/', A, a]]]])
+    : FN[o][3](a, b).map((k, i) => ['*', k, i ? B : A]).reduce((p, q) => ['+', p, q]);
+  return simplify(v);
+}
+/* Tree -> code. Both languages share everything but the spelling of a few functions. */
+function writeMath(t, glsl) {
+  const w = u => writeMath(u, glsl);
+  if (num(t)) { const v = /[.e]/.test(String(t)) ? String(t) : t + '.0'; return t < 0 ? '(' + v + ')' : v; }
+  if (!Array.isArray(t)) return 'v_' + t;
+  const [o, a, b] = t;
+  if (o === 'neg') return '(-' + w(a) + ')';
+  if (o === '/') return 'over_(' + w(a) + ', ' + w(b) + ')';
+  if (o === '^') return Number.isInteger(b) && b > 0 && b <= 16 ? 'pow' + b + '_(' + w(a) + ')' : 'power_(' + w(a) + ', ' + w(b) + ')';
+  if ('+-*'.includes(o)) return '(' + w(a) + ' ' + o + ' ' + w(b) + ')';
+  return glsl ? FN[o][1](w(a), b === undefined ? '' : w(b)) : 'F.' + o + '(' + w(a) + (b === undefined ? '' : ', ' + w(b)) + ')';
+}
+const MATHLIB = '\nfloat over_(float a, float b) { return a / (abs(b) < 1e-9 ? (b < 0.0 ? -1e-9 : 1e-9) : b); }\nfloat atan2_(float a, float b) { return abs(a) + abs(b) < 1e-12 ? 0.0 : atan(a, b); }\n'
+  + 'float power_(float a, float b) { return b == floor(b) && a < 0.0 ? pow(-a, b) * (mod(b, 2.0) < 0.5 ? 1.0 : -1.0) : pow(max(a, 1e-12), b); }\nfloat pow1_(float a) { return a; }\n'
+  + Array.from({ length: 15 }, (_, i) => i + 2).map(n => 'float pow' + n + '_(float a) { ' + (n % 2 ? 'return a * pow' + (n - 1) + '_(a)' : 'float b = pow' + n / 2 + '_(a); return b * b') + '; }').join('\n')
+  + '\n// Largest stretch of a 3x3 matrix: root of the largest eigenvalue of its transpose times itself.\nfloat stretch_(vec3 a, vec3 b, vec3 c) { float m = max(length(a), max(length(b), length(c))) + 1e-20; mat3 J = mat3(a / m, b / m, c / m), S = transpose(J) * J; float q = (S[0][0] + S[1][1] + S[2][2]) / 3.0; S -= mat3(q); float p = sqrt((dot(S[0], S[0]) + dot(S[1], S[1]) + dot(S[2], S[2])) / 6.0); if (p < 1e-6) return m * sqrt(q); return m * sqrt(q + 2.0 * p * cos(acos(clamp(determinant(S / p) * 0.5, -1.0, 1.0)) / 3.0)); }';
+const JSLIB = { ...Object.fromEntries(Object.entries(FN).map(([k, f]) => [k, f[2]])) };
+
+/* Text -> a complete entry for STRUCTURES, or an Error that says what to change. */
+function worldFrom(name, text, saved) {      // saved: the measurements of an earlier build
+  const notes = [], names = [...INPUTS], helpers = [], out = {};
+  const lines = plainMath(text).split(/[\n;]+/).map(l => l.replace(/(^|\s)(#|\/\/).*$/, '').replace(/^[\s:]+|[\s.,:]+$/g, '')).filter(Boolean);
+  for (const line of lines) {
+    const m = /^([A-Za-z][A-Za-z0-9_]*)\s*'?\s*=(.*)$/.exec(line); if (!m) throw Error('Every line needs the form  name = formula.  This one doesn\'t: ' + line.slice(0, 60));
+    const [, key, body] = m; let tree;
+    try { tree = simplify(parseMath(body, names)); } catch (e) { throw Error('In the line for ' + key + ': ' + e.message + '.'); }
+    if ('xyz'.includes(key) && key.length === 1) out[key] = tree;
+    else { if (INPUTS.includes(key) || FN[ALIAS[key] || key] || key === 'pi') throw Error('"' + key + '" already has a meaning. Pick another name.'); names.push(key); helpers.push([key, tree]); }
+  }
+  for (const k of 'xyz') if (out[k] === undefined) throw Error('There is no line for ' + k + ' yet. The formula needs x, y and z.');
+  const uses = (t, k) => Array.isArray(t) ? t.slice(1).some(u => uses(u, k)) : t === k, all = [...helpers.map(h => h[1]), out.x, out.y, out.z];
+  if (!['x0', 'y0', 'z0'].some(k => all.some(t => uses(t, k)))) { for (const k of 'xyz') out[k] = ['+', out[k], k + '0']; notes.push('added + x0, y0, z0'); }
+  // Derivatives by x, y, z; helper lines get derivatives of their own.
+  const known = {}, dName = (t, v) => derive(t, n => n === v ? 1 : INPUTS.includes(n) ? 0 : known[n + v] === 0 ? 0 : 'd' + v + '_' + n), rows = { glsl: [], js: [] };
+  const add = (k, t) => { rows.glsl.push('float v_' + k + ' = ' + writeMath(t, true) + ';'); rows.js.push('const v_' + k + ' = ' + writeMath(t, false) + ';'); };
+  const value = { glsl: [], js: [] };
+  for (const [k, t] of helpers) { add(k, t); value.glsl.push(rows.glsl.at(-1)); value.js.push(rows.js.at(-1)); for (const v of 'xyz') { const d = dName(t, v); known[k + v] = d; if (d !== 0) add('d' + v + '_' + k, d); } }
+  const jac = 'xyz'.split('').map(v => 'xyz'.split('').map(k => dName(out[k], v)));                     // columns
+  const pows = 'const over_ = (a, b) => a / (Math.abs(b) < 1e-9 ? (b < 0 ? -1e-9 : 1e-9) : b), power_ = (a, b) => Number.isInteger(b) ? Math.pow(a, b) : Math.pow(Math.max(a, 1e-12), b)' + Array.from({ length: 16 }, (_, i) => ', pow' + (i + 1) + '_ = a => a ** ' + (i + 1)).join('') + ';';
+  const open = 'const v_x = z[0], v_y = z[1], v_z = z[2], v_x0 = c[0], v_y0 = c[1], v_z0 = c[2];';
+  const result = 'const X = ' + writeMath(out.x, false) + ', Y = ' + writeMath(out.y, false) + ', Z = ' + writeMath(out.z, false) + ';';
+  const J9 = jac.flat().map(t => writeMath(t, false));
+  const make = body => new Function('F', 'norm3', pows + 'return (z, c, out) => {' + open + body + '};')(JSLIB, norm3);      // built from the tree only
+  const full = make(rows.js.join('') + result + 'const k = norm3([[' + J9.slice(0, 3) + '], [' + J9.slice(3, 6) + '], [' + J9.slice(6) + ']]); out[0] = X; out[1] = Y; out[2] = Z; return k < 1e9 ? k : 1e9;');
+
+  // Try it out. Does it grow like a power of |v|? How large is what stays bounded?
+  const none = [0, 0, 0], dir = () => { const v = [0, 0, 0].map(() => Math.random() - .5), l = Math.hypot(...v) || 1; return v.map(x => x / l); }, mid = a => a.sort((p, q) => p - q)[a.length >> 1];
+  const deg = [], even = [], ratio = []; let R = 0, trapR = 0, n = 0, pure = false, extra = 1;
+  if (saved) [n, pure, extra, R, trapR] = saved;
+  for (let i = 0; i < 300 && !saved; i++) {
+    const d = dir(), o = [0, 0, 0], u = [0, 0, 0]; full(d.map(x => x * 30), none, o); full(d.map(x => x * 60), none, u); const l = Math.log2(Math.hypot(...u) / Math.hypot(...o)); if (Number.isFinite(l)) deg.push(l);
+  }
+  if (!saved) n = Math.round(mid(deg) * 100) / 100 || 0;
+  const isPower = n > 1.3;
+  for (let i = 0; i < 300 && !saved; i++) { const v = dir().map(x => x * 1.2), o = [0, 0, 0], k = full(v, none, o), p = Math.pow(1.2, n); even.push(Math.abs(Math.hypot(...o) / p - 1)); ratio.push(k / (n * p / 1.2)); }
+  if (!saved) { pure = isPower && even.sort((a, b) => a - b)[270] < .01; extra = pure ? clamp(mid(ratio), 1, 3) : 1; }      // |v^n| = |v|^n, as in all true Mandelbulbs
+  const js = pure ? make(value.js.join('') + result + 'const r = Math.hypot(v_x, v_y, v_z); out[0] = X; out[1] = Y; out[2] = Z; return ' + (n * extra) + ' * Math.pow(r, ' + (n - 1) + ');') : full;
+  let count = 0; const radii = [], swings = [];
+  let edge = 0;                                           // how far out members were found, along an axis
+  for (const reach of saved ? [] : [2.2, 7, 14]) {
+    count = edge = 0; radii.length = swings.length = 0;
+    for (let i = 0; i < 40000 && count < 1500; i++) {
+      const c = [0, 0, 0].map(() => (Math.random() - .5) * 2 * reach), z = [...c]; let far = 0, k = 0;
+      for (; k < 40; k++) { js(z, c, z); const r = Math.hypot(...z); if (!(r < 1e3)) break; if (k < 30) far = Math.max(far, r); }
+      if (k === 40) { count++; edge = Math.max(edge, ...c.map(Math.abs)); radii.push(Math.hypot(...c)); swings.push(far); }
+    }
+    if (count > 25 && edge < reach * .93) break;
+  }
+  if (!saved) {
+  if (count <= 25) throw Error('Nearly every point flies off to infinity with this formula, so there is no solid shape to show.');
+  radii.sort((a, b) => a - b); swings.sort((a, b) => a - b); R = radii[Math.floor(radii.length * .995)];
+  if (edge > 13) throw Error('Nothing flies off to infinity with this formula, so the shape has no surface.');
+  trapR = swings[Math.floor(swings.length * .995)] * 1.05;
+  }
+  const level = Math.log(4 * Math.max(1, R)) / Math.max(n, 1), f = v => v.toFixed(4);
+  const gl9 = jac.flat().map(t => writeMath(t, true)), head = 'float v_x = z.x, v_y = z.y, v_z = z.z, v_x0 = c.x, v_y0 = c.y, v_z0 = c.z;';
+  const rate = pure ? 'float k = ' + f(n * extra) + ' * pow(max(length(z), 1e-9), ' + f(n - 1) + ');' : 'float k = min(stretch_(vec3(' + gl9.slice(0, 3) + '), vec3(' + gl9.slice(3, 6) + '), vec3(' + gl9.slice(6) + ')), 1e9);';
+  notes.unshift(isPower ? 'grows like power ' + +n.toFixed(1) : 'a folding formula', 'size ' + R.toFixed(1));
+  return {
+    name: (name.trim() || 'MY WORLD').toUpperCase().slice(0, 22), about: 'Your own equation', own: true, text, notes, measured: [n, pure, extra, R, trapR], look: ['PRISM', 'CORAL', 'GLACIER', 'VERDIGRIS', 'TERRACOTTA'][[...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 0) % 5],
+    bail: isPower ? Math.max(6, 10 * R) : Math.max(40, 6 * trapR), span: isPower ? 1 : trapR * .5, stretches: true, degree: isPower ? n : 2, level, smooth: isPower ? (n < 4 ? .6 : .16) : 6,
+    param: () => [0, 0, 0, 0], start: { at: [.95 * R, -1.55 * R, .95 * R], size: .60 * R, up: [0, 0, 1] },
+    lib: MATHLIB, glsl: '\n    { ' + head + '\n    ' + (pure ? value : rows).glsl.join('\n    ') + '\n    ' + rate + '\n    z = vec3(' + ['x', 'y', 'z'].map(k => writeMath(out[k], true)).join(', ') + ');\n    dr = dr * k + eta; }',
+    glslDE: isPower ? '0.5 * (log(max(r, 1e-6)) - lv) * r / dr' : 'max((length(zo) - ' + f(trapR) + ') / was, (r - ' + f(trapR) + ' * (1.0 + 1.5 * fx)) / dr)',
+    js, jsDE: isPower ? (r, dr) => .5 * Math.log(Math.max(r, 1.0001)) * r / dr : (r, dr) => (r - trapR) / dr,
+  };
+}
+
+/* =====================================================================================
+   GLSL
+   ===================================================================================== */
+const VERT = `
+out vec2 vUv;
+void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+/* Distance field in body units, camera at the origin. Also used by EVENT_HORIZON.probe(). */
+const sceneGLSL = () => `
+// Orbit position and derivative at the camera, four times: the state for what is close by, then
+// earlier and earlier ones that stay accurate further and further out. Distant parts therefore need
+// no extra precision and, being coarser on screen, no more iterations than near ones.
+uniform vec3 uZ[4], uC;
+uniform mat3 uJ[4], uQ;
+uniform vec4 uParam;
+uniform float uDr[4], uEta, uBail; // |J|, |Q|, escape radius
+uniform float uFar;             // render distance
+uniform int uIters;
+#define TMAX uFar
+int shell(vec3 p) { float d = dot(p, p); return d < 9.0 ? 0 : d < 1600.0 ? 1 : d < 250000.0 ? 2 : 3; }
+const float SMOOTH = ${(form().smooth || 0.16).toFixed(2)};      // smallest relief drawn: about 1 / SMOOTH pixels, everything finer melts into a smooth surface
+const float LEVEL = ${(form().level || 0.14).toFixed(2)};
+${form().lib || ''}
+const float STRIDE = ${(form().stride || 1).toFixed(2)};     // how much longer than the estimate a step may safely be
+uniform vec2 uToneA[4]; uniform vec3 uToneX[4], uToneY[4];   // colour inherited from absorbed iterations
+uniform float uMean, uFold[4];       // uFold: how many iterations were absorbed already
+vec2 gTone;                     // surface colour coordinates, set by mapTone()
+uniform mat4 uHue[4];           // fold colours from absorbed iterations, linear in p: rgb and coverage
+uniform vec2 uTrap;             // |z| at the bottom and at the rim of a crease
+vec4 gHue;
+const vec3 HUES[7] = vec3[7](${HUES.map(c => 'vec3(' + c.map(v => v.toFixed(3)) + ')')});
+// How deep a point lies in the crease made by the latest fold: 1 at the bottom, 0 on the ridges.
+float crease(vec3 z) { return 1.0 - smoothstep(uTrap.x, uTrap.y, length(z)); }
+// Position in the spectrum: one colour further with every fold. Early folds colour their creases
+// fully, later ones only tint them, so what is red from afar is still red when you get there.
+uniform vec2 uDepth;
+vec3 spectrum(float f) { int i = int(floor(f)); return mix(HUES[i % 7], HUES[(i + 1) % 7], fract(f)); }
+float strength(int fold) { return max(0.30, 0.94 * pow(0.70, float(fold - 1))); }
+
+// Colour is a sum of one zero-mean term per iteration, taken from the orbit itself. It
+// depends only on the point, never on the viewer: coarse terms are the colour you see from
+// afar and weigh the most; finer ones only add nuance inside it, once they are larger than a
+// few pixels. So a red valley is still that red valley when you are standing in it.
+vec2 tone(vec3 z) {
+  float r = length(z) + 1e-6; vec3 q = z / r;
+  return vec2(min(r / ${form().span.toFixed(2)}, 1.6) - uMean, 1.6 * q.x * q.y + 0.8 * q.z * abs(q.z));
+}
+
+// eps: size of a pixel at p. Iterating stops once the detail is finer than that, so the
+// iteration count adapts to distance and shapes stay smooth and continuous at every scale.
+// mapTone() is the same function, but also gathers the colour.
+${['map', 'mapTone'].map(name => `float ${name}(vec3 p, float eps) {
+  int s = shell(p); vec3 z = uZ[s] + uJ[s] * p, c = uC + uQ * p;
+  float dr = uDr[s], eta = uEta, r = length(z), stop = SMOOTH / eps, was = dr, lv = 0.0, fx = 0.0, aux = 0.0; vec3 zo = z;${name === 'map' ? '' : '\n  gTone = uToneA[s] + vec2(dot(uToneX[s], p), dot(uToneY[s], p)); gHue = uHue[s] * vec4(p, 1.0);'}
+  for (int i = 0; i < 48; i++) {
+    if (i >= uIters || r > uBail || dr > stop) break;${name === 'map' ? '' : '\n    float seen = clamp(1.0 - 0.5 * log2(dr * eps * 24.0), 0.0, 1.0); int fold = int(uFold[s]) + i;\n    gTone += tone(z) * max(0.08, pow(0.56, uFold[s] + float(i))) * seen;\n    if (fold > 0) gHue = mix(gHue, vec4(spectrum(' + (form().tint === 'scale' ? 'mod((log(dr) + uDepth.x) / uDepth.y + 7.0, 7.0)' : 'float((fold - 1) % 7)') + '), 1.0), crease(z) * strength(fold) * seen);'}
+    was = dr; zo = z;
+    ${form().glsl}
+    r = length(z);
+  }
+  // Fractional last iteration: how far dr went past the limit picks the level of |z| that counts
+  // as the surface. One whole iteration of z^n equals a factor n in log |z|, so this is seamless.
+  // Structures made of folds use fx (0 to 1) to close their newest holes gradually instead.
+  if (dr > stop) { fx = clamp(log(dr / stop) / max(log(dr / was), 1e-4), 0.0, 1.0); lv = LEVEL * pow(${(form().degree || 8).toFixed(1)}, fx); }
+  return min(${form().glslDE}, s == 0 ? 4.0 : 1e5);
+}`).join('\n')}
+`;
+
+/* Shared by the marcher and by the pass that draws the person. */
+const LIGHT = `
+uniform vec3 uBack[2];          // horizon and zenith, chosen as screen colours
+vec3 background(vec3 rd) { return mix(uBack[0], uBack[1], smoothstep(-0.7, 0.8, dot(rd, uCam[1]))); }
+
+// Warm key light, sky from above, soft fill from the eye and light bounced back by the walls.
+// Light that bounces around in a crevice picks up the colour of the stone (occ), so recesses
+// turn deep and saturated instead of grey.
+vec3 light(vec3 alb, vec3 n, vec3 rd, float key, float ao, float gloss) {
+  vec3 hal = normalize(uSun - rd);
+  float dif = max(dot(n, uSun), 0.0) * key, sp = pow(max(dot(n, hal), 0.0), 40.0) * key;
+  float sky = 0.5 + 0.5 * dot(n, uCam[1]), eye = max(dot(n, -rd), 0.0);
+  float back = max(dot(n, normalize(uCam[0] * 0.8 - uCam[1] * 0.35 - uSun * 0.25)), 0.0);
+  vec3 a = 2.04 * alb - 0.33, b = -4.80 * alb + 0.64, c = 2.76 * alb + 0.69;
+  vec3 occ = max(vec3(ao), ((ao * a + b) * ao + c) * ao);
+  vec3 amb = mix(uLook[5], uLook[4], sky) * 0.17 + vec3(0.13, 0.15, 0.17) + 0.22 * eye + vec3(0.36, 0.33, 0.29) * back;
+  amb *= mix(1.75, 1.25, uPaper);
+  float rim = pow(1.0 - eye, 4.0) * ao * 0.10;
+  return alb * (vec3(1.0, 0.95, 0.86) * dif * mix(2.1, 1.55, uPaper) + amb * occ) + sp * gloss * vec3(1.0, 0.98, 0.94) + rim * uLook[4];
+}
+`;
+const PERSON = `
+// ---- The falling person -------------------------------------------------------------
+float person(vec3 p, out float part) {
+  float best = 1e3; part = 0.0;
+  for (int i = 0; i < 13; i++) {
+    vec4 a = uBones[i * 2], b = uBones[i * 2 + 1];
+    vec3 pa = p - a.xyz, ba = b.xyz - a.xyz;
+    float h = clamp(dot(pa, ba) / (dot(ba, ba) + 1e-9), 0.0, 1.0);
+    float d = length(pa - ba * h) - mix(a.w, b.w, h);
+    if (d < best) part = float(i);
+    float k = 0.006, m = max(k - abs(best - d), 0.0) / k;      // smooth union: soft joints
+    best = i == 0 ? d : min(best, d) - m * m * k * 0.25;
+  }
+  return best;
+}
+`;
+
+const COMMON = `
+float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec2 hash22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+
+`;
+
+/* ---- Pass 0: cone marching, first at 1/8 and then at 1/2 resolution. Each texel advances one
+   cone that contains all of its pixels until something enters the cone. The second level
+   starts where the first one stopped and pass 1 starts where the second one stopped, right
+   at the surface, so the empty space is not crossed once per pixel. ---- */
+const TILES = [8, 2], TILE = 2;
+const coneGLSL = tile => `
+precision highp float; precision highp int;
+out vec4 outColor;
+uniform vec2 uRes;
+uniform mat3 uCam;
+uniform vec3 uPos;
+uniform float uTan;
+uniform sampler2D uPre;
+${sceneGLSL()}
+void main() {
+  vec2 ndc = gl_FragCoord.xy * ${tile}.0 / uRes * 2.0 - 1.0;
+  vec3 rd = normalize(uCam * vec3(ndc * vec2(uRes.x / uRes.y, 1.0) * uTan, 1.0));
+  float cone = ${tile}.0 * ${tile === 2 ? '1.00' : '0.80'} * 2.0 * uTan / uRes.y;      // half diagonal of a tile, plus jitter
+  vec4 from = ${tile === TILES[0] ? 'vec4(0.01, 0.0, 0.0, 0.0)' : 'texelFetch(uPre, ivec2(gl_FragCoord.xy) * ' + tile + ' / ' + TILES[0] + ', 0)'};
+  float t = from.x;
+  for (int i = 0; i < 48; i++) {
+    if (t > TMAX) break;
+    float d = map(uPos + rd * t, cone * t * 0.25), s = d - cone * t;
+    if (s < cone * t * 0.3) break;
+    t += s;
+  }
+  outColor = vec4(t * (1.0 - cone), 0.0, 0.0, 1.0);
+}`;
+
+/* ---- Pass 1: raymarch. rgb = linear HDR radiance, a = hit distance. ---- */
+const marchGLSL = () => `
+precision highp float; precision highp int;
+out vec4 outColor;
+uniform sampler2D uPre;
+uniform vec2 uRes, uOut, uJit;
+uniform float uPaper;
+uniform mat3 uCam;              // columns: right, up, forward
+uniform vec3 uPos, uBeacon, uSun;   // eye, opening ahead, direction to the key light
+uniform float uTan, uTime, uFrame, uGuide;
+uniform int uSteps, uShadow;
+uniform float uRainbow;
+uniform vec3 uLook[8];          // stone, pigments A B C, background, horizon, accent, suit
+${COMMON}
+${sceneGLSL()}
+${LIGHT}
+// Normal by finite differences, four taps on a tetrahedron. The same taps gather the colour.
+vec3 surface(vec3 p, float e, out vec2 q, out vec4 h) {
+  vec3 n = vec3(0.0); q = vec2(0.0); h = vec4(0.0);
+  for (int i = 0; i < 4; i++) {            // a loop keeps the function inlined once: faster shaders
+    vec3 k = 1.0 - 2.0 * vec3(((i + 3) >> 1) & 1, (i >> 1) & 1, i & 1);
+    n += k * mapTone(p + k * e, e); q += gTone * 0.25; h += gHue * 0.25;
+  }
+  return normalize(n + 1e-12);
+}
+
+// Far away, detail up to two and a half pixels is left out: calmer to look at and faster.
+float lod(float t) { return 1.0 + 1.5 * smoothstep(8.0, 80.0, t); }
+
+// Soft shadow. Detail far from the point is blurred by the penumbra anyway, so the ray looks at
+// an ever coarser version of the fractal: fewer iterations and longer strides.
+float shadow(vec3 p, vec3 l, float eps) {
+  float res = 1.0, t = eps * 8.0, last = 1e9;
+  for (int i = 0; i < 40; i++) {
+    if (i >= uShadow || t > 2.5) break;
+    float d = max(map(p + l * t, max(eps * 2.0, t * 0.05)), 0.0);
+    float y = d * d / (2.0 * last), near = sqrt(max(d * d - y * y, 0.0));   // closest pass between two steps: no banding
+    res = min(res, 12.0 * near / max(t - y, 1e-4)); last = max(d, 1e-6);
+    if (res < 0.02) break;
+    t += clamp(d * STRIDE, 0.010 + t * 0.12, 0.6);
+  }
+  res = clamp(res, 0.0, 1.0); return res * res * (3.0 - 2.0 * res);
+}
+
+// Haze grows with the logarithm of the distance, so it reads the same at every scale. The last part
+// before the render distance fades out completely.
+float haze(float t) { float l = log(1.0 + t * 0.125); return exp(-l * l * mix(0.16, 0.11, uPaper)) * (1.0 - smoothstep(0.55, 1.0, t / uFar)); }
+
+vec3 shade(vec3 p, vec3 rd, float t, float eps) {
+  vec2 q; vec4 folds; vec3 n = surface(p, eps * ${form().smooth < .16 ? '4.0' : '2.2'}, q, folds);
+
+  // Contact shadows at four sizes. They depend on the shape only, never on how the ray got here.
+  float h = 0.012 * t, ao = 0.0;
+  ao += 0.18 * clamp(map(p + n * h * 0.35, h * 0.1) / (h * 0.35), 0.0, 1.0);
+  ao += 0.29 * clamp(map(p + n * h, h * 0.2) / h, 0.0, 1.0);
+  ao += 0.30 * clamp(map(p + n * h * 4.0, h * 0.8) / (h * 4.0), 0.0, 1.0);
+  ao += 0.23 * clamp(map(p + n * h * 14.0, h * 2.8) / (h * 14.0), 0.0, 1.0);
+  ao = 0.06 + 0.94 * ao * ao;
+
+  // Stone with pigment lying in the bands the orbit marks out. Everything here is a smooth
+  // function of q, so colours always run into each other and never meet at a hard border.
+  float m = smoothstep(0.12, 0.95, 0.5 - 0.5 * sin(q.x * 3.4 + 0.9));
+  vec3 w = 0.5 + 0.5 * cos(q.y * 2.4 + q.x * 1.0 - vec3(0.0, 2.094, 4.189)); w *= w;
+  vec3 alb = mix(uLook[0], (uLook[1] * w.x + uLook[2] * w.y + uLook[3] * w.z) / (w.x + w.y + w.z), m);
+
+  // Rainbow: every folding level has its own colour, in the order of the spectrum. A crease wears
+  // the colour of the fold that made it; ridges, which no fold has touched, stay stone.
+  if (uRainbow > 0.0) {
+    // Mixed paints turn grey. Take the grey out again and keep the hue, so deep folds stay as clear as early ones.
+    vec3 c = max(folds.rgb / max(folds.a, 1e-3), 0.0); float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b));
+    c = mix(c, (c - lo * 0.92) / max(hi - lo * 0.92, 0.04) * mix(hi, 0.72, 0.5), 0.85);
+    alb = mix(alb, mix(uLook[0] * 0.8, c, clamp(folds.a * 1.15, 0.0, 1.0)), uRainbow);
+  }
+
+  float key = 1.0;
+  if (dot(n, uSun) > 0.0) {
+    ${form().shadow === false ? 'key = 0.25 + 0.75 * ao;' : 'float dim = smoothstep(20.0, 60.0, t); if (uShadow > 0 && dim < 1.0) key = shadow(p, uSun, eps); key = mix(key, 0.30 + 0.70 * ao, dim);'}
+    float pb = max(dot(-p, uSun), 0.0), pd = length(p + uSun * pb);         // the person's shadow
+    if (pb > 0.0) key *= mix(1.0, smoothstep(0.0, 0.08 + 0.12 * pb, pd), exp(-pb * 1.5));
+  }
+  vec3 col = light(alb, n, rd, key, ao, 0.10);
+  // A little light from the opening ahead.
+  vec3 l = uBeacon - p; float d2 = dot(l, l);
+  col += alb * uLook[6] * max(dot(n, l) / sqrt(d2), 0.0) * ao * 0.35 * uGuide / (1.0 + d2 * 5.0);
+  return mix(background(rd), col, haze(t));                     // distance haze
+}
+
+void main() {
+  vec2 ndc = (gl_FragCoord.xy + uJit) / uRes * 2.0 - 1.0;
+  vec3 rd = normalize(uCam * vec3(ndc * vec2(uRes.x / uRes.y, 1.0) * uTan, 1.0));
+  float px = 1.1 * uTan / uOut.y;          // cone radius of a final pixel per unit of distance
+  float t = texelFetch(uPre, ivec2(gl_FragCoord.xy) / ${TILE}, 0).x;
+  float d = 1.0, closest = 1e9, at = t;
+  bool hit = false;
+
+  // Over-relaxed sphere tracing: take steps longer than d, and back up when two neighbouring
+  // safe spheres turn out not to overlap.
+  float relax = 1.5, stepLen = 0.0, prevD = 0.0;
+  bool outside = false;
+  for (int i = 0; i < 220; i++) {
+    if (i >= uSteps || t > TMAX) break;
+    float eps = t * px * lod(t);
+    d = map(uPos + rd * t, eps);
+    if (!outside) {                        // the prepass went a little too far: come back out first
+      if (d < eps && i < 14) { t *= 0.95; continue; }
+      outside = true;
+    }
+    if (d < closest * t) { closest = d / t; at = t; }
+    if (relax > 1.0 && d + prevD < stepLen) { t -= stepLen - prevD; stepLen = 0.0; relax = 1.0; continue; }
+    if (d < eps) { hit = true; break; }
+    prevD = d; stepLen = d * relax; t += stepLen;
+  }
+  // Landed below the surface? Then it lies within the last step: close in on the exact spot.
+  if (hit && d < 0.0 && stepLen > 0.0) {
+    float a = t - stepLen;
+    for (int i = 0; i < 5; i++) { float m = 0.5 * (a + t); if (map(uPos + rd * m, m * px * lod(m)) < 0.0) t = m; else a = m; }
+  }
+  if (!hit && t < TMAX) { hit = true; t = at; }        // out of steps while skimming a surface: take the closest pass
+  if (!hit) t = TMAX;
+
+  vec3 col = hit ? shade(uPos + rd * t, rd, t, t * px * lod(t)) : background(rd);
+
+  if (any(isnan(col)) || any(isinf(col))) col = background(rd);
+  outColor = vec4(min(col, 24.0), t);
+}`;
+
+/* ---- Pass 2: temporal super-resolution. Only a fraction of the pixels is marched per frame,
+   at sub-pixel positions that change every frame; here they are collected into an image at the
+   full resolution of the screen. Falling and flying only move and rescale space, so the place
+   of any point in the last frame is known exactly:  uWarp * X + uShift.
+   Alpha counts the samples gathered so far. While nothing moves it keeps growing, and the
+   picture converges to one with hundreds of samples per pixel. ---- */
+const TAA = `
+precision highp float; precision highp int;
+in vec2 vUv; out vec4 outColor;
+uniform sampler2D uCur, uHist;
+uniform vec2 uRes, uOut, uJit;
+uniform mat3 uCam, uPrevCam;
+uniform vec3 uShift, uPos, uPrevPos;
+uniform mat3 uWarp;
+uniform float uTan, uPrevTan, uReset, uStill;
+vec3 toY(vec3 c) { c /= 1.0 + max(c.r, max(c.g, c.b)); return vec3(dot(c, vec3(.25, .5, .25)), c.r - c.b, c.g - .5 * (c.r + c.b)); }
+vec3 fromY(vec3 y) { float g = y.x + .5 * y.z, s = y.x - .5 * y.z; vec3 c = max(vec3(s + .5 * y.y, g, s - .5 * y.y), 0.0); return c / max(1.0 - max(c.r, max(c.g, c.b)), 0.03); }
+void main() {
+  vec2 P = vUv * uRes - uJit, k = uOut / uRes;
+  ivec2 b = ivec2(floor(P)), hi = ivec2(uRes) - 1;
+  vec3 wide = vec3(0.0), fine = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0);
+  float ww = 0.0, wf = 0.0, t = 1e9;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    ivec2 o = ivec2(x, y);
+    vec4 s = texelFetch(uCur, clamp(b + o, ivec2(0), hi), 0);
+    vec2 d = vec2(b + o) + 0.5 - P, D = d * k;
+    float a = exp(-2.0 * dot(d, d)), f = exp(-1.4 * dot(D, D));     // width of a marched pixel, of a screen pixel
+    vec3 v = toY(s.rgb); m1 += v; m2 += v * v; wide += a * v; ww += a; fine += f * v; wf += f; t = min(t, s.a);
+  }
+  wide /= ww; m1 /= 9.0; vec3 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0)) * 1.35 + 0.002;
+
+  vec2 asp = vec2(uRes.x / uRes.y, 1.0);
+  vec3 X = uPos + normalize(uCam * vec3((vUv * 2.0 - 1.0) * asp * uTan, 1.0)) * t;
+  vec3 v = (uWarp * X + uShift - uPrevPos) * uPrevCam;
+  vec2 q = uStill > 0.5 ? vUv : v.xy / max(v.z, 1e-4) / (asp * uPrevTan) * 0.5 + 0.5;
+  // Catmull-Rom history lookup (five bilinear taps): keeps edges crisp under constant motion.
+  vec2 sp = q * uOut, c1 = floor(sp - 0.5) + 0.5, f = sp - c1;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w12 = w1 + w2;
+  vec2 p0 = (c1 - 1.0) / uOut, p3 = (c1 + 2.0) / uOut, p12 = (c1 + w2 / w12) / uOut;
+  vec4 mid = textureLod(uHist, p12, 0.0);
+  vec4 hs = vec4(mid.rgb, 1.0) * w12.x * w12.y
+          + vec4(textureLod(uHist, vec2(p12.x, p0.y), 0.0).rgb, 1.0) * w12.x * w0.y
+          + vec4(textureLod(uHist, vec2(p0.x, p12.y), 0.0).rgb, 1.0) * w0.x * w12.y
+          + vec4(textureLod(uHist, vec2(p3.x, p12.y), 0.0).rgb, 1.0) * w3.x * w12.y
+          + vec4(textureLod(uHist, vec2(p12.x, p3.y), 0.0).rgb, 1.0) * w12.x * w3.y;
+  vec3 h = toY(max(uStill > 0.5 ? texelFetch(uHist, ivec2(gl_FragCoord.xy), 0).rgb : hs.rgb / hs.a, 0.0));
+  float per = 2.24 / (k.x * k.y), n = min(mid.a, per * (uStill > 0.5 ? 400.0 : 12.0));       // per: samples a frame adds on average
+  if (uStill < 0.5) {                      // history that no longer fits what is there now is pulled in
+    vec3 c = clamp(h, m1 - sd, m1 + sd);
+    n *= 1.0 - 0.7 * clamp(length(h - c) * 8.0, 0.0, 1.0); h = c;
+  }
+  if (uReset > 0.5 || v.z <= 0.0 || any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(1.0))) || any(isnan(h)) || any(isinf(h)) || !(n >= 0.0)) { n = 0.0; h = wide; }
+  float g = 0.05 * per / (per + n * 4.0) + 1e-5;       // a new pixel starts from the smooth upscale
+  outColor = vec4(fromY((h * n + fine + wide * g) / (n + wf + g)), n + wf + g);
+}`;
+
+/* ---- Pass 3: the blurred light for the bloom, in a small image of its own. ---- */
+const BLOOM = `
+precision highp float;
+in vec2 vUv; out vec4 outColor;
+uniform sampler2D uCur; uniform vec2 uRes;
+vec3 bloom(vec2 uv) {
+  vec3 s = vec3(0.0);
+  for (int l = 2; l < 7; l++) {
+    vec2 o = exp2(float(l)) * 0.5 / uRes;
+    float w = 0.30 - 0.03 * float(l);
+    s += w * 0.25 * (textureLod(uCur, uv + o, float(l)).rgb + textureLod(uCur, uv - o, float(l)).rgb
+       + textureLod(uCur, uv + vec2(o.x, -o.y), float(l)).rgb + textureLod(uCur, uv + vec2(-o.x, o.y), float(l)).rgb);
+  }
+  return s;
+}
+void main() { outColor = vec4(bloom(vUv), 1.0); }`;
+
+/* ---- Pass 4: lens. Bloom, chromatic aberration, dust, visor, ACES, grain. ---- */
+const POST = `
+precision highp float; precision highp int;
+in vec2 vUv; out vec4 outColor;
+uniform sampler2D uTex, uCur, uBloom;     // finished image; this frame's samples (blurred for bloom, alpha = distance)
+uniform mat3 uCam; uniform vec3 uPos, uSun, uBeacon, uLook[8]; uniform float uGuide, uSharp; uniform vec4 uBones[26]; uniform float uKey;
+uniform vec2 uRes, uOut;
+uniform float uTan, uTime, uBoost, uHit, uFlash, uVisor, uTravel, uSpeed, uDamage, uFade, uSeed, uPaper;
+uniform int uDust;
+${COMMON}
+${LIGHT}
+${PERSON}
+// The person is drawn here, at the full resolution of the screen: four rays per pixel, each
+// with soft coverage from how closely it passes. Premultiplied colour, alpha = coverage.
+vec4 figure(vec2 uv) {
+  vec2 ndc = uv * 2.0 - 1.0; float asp = uOut.x / uOut.y, px = 1.1 * uTan / uOut.y;
+  vec3 mid = normalize(uCam * vec3(ndc * vec2(asp, 1.0) * uTan, 1.0));
+  if (length(cross(uPos, mid)) > 0.155) return vec4(0.0);
+  vec4 sum = vec4(0.0);
+  for (int j = 0; j < 4; j++) {
+    vec2 o = (vec2(j & 1, j >> 1) - 0.5) * mat2(0.447, 0.224, -0.224, 0.447) * 2.0 / uOut;
+    vec3 rd = normalize(uCam * vec3((ndc + o) * vec2(asp, 1.0) * uTan, 1.0));
+    float b = dot(uPos, rd), h = b * b - dot(uPos, uPos) + 0.15 * 0.15, part = 0.0, best = 1e3, at = 0.0;
+    if (h < 0.0) continue;
+    h = sqrt(h); float t = max(-b - h, 0.0), end = -b + h;
+    for (int i = 0; i < 40; i++) {
+      float d = person(uPos + rd * t, part), c = d / (px * t + 1e-6);
+      if (c < best) { best = c; at = t; }
+      if (c < 0.05) break;
+      t += d; if (t > end) break;
+    }
+    float cover = clamp(1.0 - best, 0.0, 1.0); if (cover <= 0.0) continue;
+    vec3 p = uPos + rd * at, n = vec3(0.0); float x;
+    person(p, part);
+    for (int i = 0; i < 4; i++) { vec3 k = 1.0 - 2.0 * vec3(((i + 3) >> 1) & 1, (i >> 1) & 1, i & 1); n += k * person(p + k * 0.0006, x); }
+    n = normalize(n + 1e-9);
+    vec3 alb = part == 1.0 ? vec3(0.88) : part > 9.5 ? uLook[6] : part > 7.5 ? uLook[7] * 0.35 : uLook[7];
+    vec3 col = light(alb, n, rd, uKey, 1.0, part == 1.0 ? 0.6 : 0.12) + pow(1.0 - max(dot(n, -rd), 0.0), 3.0) * 0.25 * uKey * (1.0 - uPaper);
+    sum += vec4(col, 1.0) * cover * 0.25;
+  }
+  return sum;
+}
+vec3 bloom(vec2 uv) { return textureLod(uBloom, uv, 0.0).rgb; }
+// ACES filmic tone mapping (RRT + ODT fit by Stephen Hill).
+vec3 aces(vec3 c) {
+  c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
+  c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
+  return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0);
+}
+// Microscopic dust on planes that rush towards the eye, smeared radially by speed.
+vec3 dust(vec2 dir, float depth) {
+  vec3 sum = vec3(0.0);
+  float n = float(uDust), slant = sqrt(1.0 + dot(dir, dir));
+  float len = length(dir) + 1e-4; vec2 along = dir / len;
+  for (int j = 0; j < 14; j++) {
+    if (j >= uDust) break;
+    float ph = float(j) / n + uTravel, f = fract(ph), dist = (1.0 - f) * 4.0 + 0.03;
+    if (dist * slant > depth) continue;
+    const float G = 0.30;
+    vec2 q = dir * dist / G + hash22(vec2(float(j) * 7.3, floor(ph))) * 91.0;
+    vec2 cell = floor(q), h = hash22(cell + float(j) * 17.0);
+    vec2 v = (fract(q) - 0.3 - 0.4 * h) * G;
+    float smear = len * uSpeed * 0.010;
+    float al = max(abs(dot(v, along)) - smear, 0.0), ac = dot(v, vec2(-along.y, along.x));
+    float r = max(0.0010 + 0.0018 * h.x * h.x, dist * uTan * 1.1 / uOut.y);
+    float a = exp(-(al * al + ac * ac) / (r * r)) * smoothstep(0.0, 0.25, f) * smoothstep(1.0, 0.93, f);
+    sum += a * mix(vec3(0.8, 0.95, 1.0), vec3(-0.30), uPaper) * (0.12 + 0.5 * h.y) * step(0.75, h.x);
+  }
+  return sum;
+}
+void main() {
+  vec2 uv = vUv, asp = vec2(uOut.x / uOut.y, 1.0), c = uv - 0.5;
+  float crack = 0.0;
+
+  // Impact: the image shatters into shifted Voronoi shards that slide back together.
+  if (uHit > 0.005) {
+    vec2 g = c * asp * 7.0 + uSeed, ip = floor(g), fp = fract(g), best = vec2(0.0);
+    float d1 = 9.0, d2 = 9.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 o = vec2(x, y), h = hash22(ip + o); float d = length(o + h - fp);
+      if (d < d1) { d2 = d1; d1 = d; best = h; } else if (d < d2) d2 = d;
+    }
+    crack = (1.0 - smoothstep(0.004, 0.022, d2 - d1)) * uHit * uHit;
+    uv += (best - 0.5) * 0.085 * uHit * uHit;
+  }
+
+  // Chromatic aberration grows towards the edge, with boost and on impact.
+  vec2 ca = (uv - 0.5) * dot(c, c) * (0.022 * uBoost + 0.10 * uHit);
+  vec4 g0 = textureLod(uTex, uv, 0.0);
+  vec3 col = vec3(textureLod(uTex, uv + ca, 0.0).r, g0.g, textureLod(uTex, uv - ca, 0.0).b);
+  // Light sharpening, limited to the range of the neighbours so that it never rings.
+  vec2 e = 1.0 / uOut;
+  vec3 e0 = textureLod(uTex, uv + vec2(e.x, 0.0), 0.0).rgb, e1 = textureLod(uTex, uv - vec2(e.x, 0.0), 0.0).rgb;
+  vec3 e2 = textureLod(uTex, uv + vec2(0.0, e.y), 0.0).rgb, e3 = textureLod(uTex, uv - vec2(0.0, e.y), 0.0).rgb;
+  vec3 lo = min(g0.rgb, min(min(e0, e1), min(e2, e3))), hi = max(g0.rgb, max(max(e0, e1), max(e2, e3)));
+  col = clamp(col + (g0.rgb - 0.25 * (e0 + e1 + e2 + e3)) * uSharp, lo, hi);
+  col += max(bloom(uv) - mix(vec3(0.85), max(uBack[0], uBack[1]) * 1.25 + 0.3, uPaper), 0.0) * (0.16 + 0.10 * uBoost);
+
+  col += dust(c * 2.0 * asp * uTan, texture(uCur, uv).a) * 0.7;
+  // The guiding light, hidden by whatever is in front of it.
+  if (uGuide > 0.0) {
+    vec3 rd = normalize(uCam * vec3(c * 2.0 * asp * uTan, 1.0)), toB = uBeacon - uPos;
+    float tb = clamp(dot(toB, rd), 0.0, textureLod(uCur, uv, 0.0).a), bd = length(toB - rd * tb);
+    col = mix(col, uLook[6] * 1.25, uGuide * (0.95 * exp(-bd * bd * 1500.0) + 0.22 * exp(-bd * 11.0)));
+  }
+  vec4 who = figure(uv); col = col * (1.0 - who.a) + who.rgb;
+
+  col += crack * vec3(0.7, 0.95, 1.2) * 0.8;
+  col += uFlash * vec3(1.3, 0.30, 0.18) * (0.04 + 1.5 * dot(c, c));
+  col *= 1.0 - mix(0.75, 0.22, uPaper) * dot(c, c);
+
+  // Helmet visor: a dark curved frame with a thin lit bevel and a faint glass sheen.
+  if (uVisor > 0.001) {
+    vec2 v = c * 2.0 * vec2(0.93, 0.95);
+    v.y += v.y < 0.0 ? 0.10 * (1.0 - v.x * v.x) - 0.03 : 0.0;          // brow higher than chin
+    float s = pow(pow(abs(v.x), 5.0) + pow(abs(v.y), 5.0), 0.2);
+    float frame = smoothstep(0.90, 0.965, s), bevel = exp(-pow((s - 0.905) * 90.0, 2.0));
+    vec3 lit = s > 0.55 ? bloom(clamp(0.5 + c * 0.55, 0.0, 1.0)) : vec3(0.0);                 // frame catches scene light
+    col = mix(col, vec3(0.006, 0.007, 0.010) + lit * 0.045, frame * 0.90 * uVisor);
+    col += bevel * (lit * 0.14 + 0.003) * uVisor;
+    col += lit * 0.025 * smoothstep(0.55, 0.92, s) * (1.0 - frame) * uVisor;
+  }
+
+  col = aces(max(col, 0.0) * mix(1.95, 1.32, uPaper));
+  col = pow(col, vec3(1.0 / 2.2));
+  col = mix(col, vec3(dot(col, vec3(0.3, 0.6, 0.1))) * vec3(1.05, 0.82, 0.82), uDamage * 0.45);
+  col += (hash12(gl_FragCoord.xy + fract(uTime * 7.0) * 311.0) - 0.5) * 0.010;   // film grain, just enough to prevent banding
+  outColor = vec4(mix(vec3(0.94, 0.98, 0.95) * uPaper, col, uFade), 1.0);
+}`;
+
+/* =====================================================================================
+   RENDERER: one full-screen quad, one material per pass
+   ===================================================================================== */
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' }); }
+catch (e) { fail('This game needs WebGL 2, which is not available in this browser.'); throw e; }
+renderer.autoClear = false;
+document.body.prepend(renderer.domElement);
+const canvas = renderer.domElement;
+const gl = renderer.getContext();
+const halfFloat = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+if (!halfFloat) fail('This game needs floating-point render targets, which this GPU does not support.');
+
+const vec3 = () => new THREE.Vector3(), mat3 = () => new THREE.Matrix3(), four = make => Array.from({ length: 4 }, make);
+const U = {                                       // shared by all passes
+  uZ: { value: four(vec3) }, uC: { value: vec3() }, uJ: { value: four(mat3) }, uFar: { value: 150 }, uQ: { value: mat3() },
+  uParam: { value: new THREE.Vector4() }, uDr: { value: [1, 1, 1, 1] }, uEta: { value: 1 }, uBail: { value: 4 }, uIters: { value: 20 },
+  uRes: { value: new THREE.Vector2(1, 1) }, uOut: { value: new THREE.Vector2(1, 1) }, uJit: { value: new THREE.Vector2() },
+  uPos: { value: vec3() }, uPrevPos: { value: vec3() }, uSun: { value: new THREE.Vector3(0, 1, 0) },
+  uToneA: { value: four(() => new THREE.Vector2()) }, uToneX: { value: four(vec3) }, uToneY: { value: four(vec3) }, uMean: { value: .5 }, uFold: { value: [0, 0, 0, 0] },
+  uLook: { value: Array.from({ length: 8 }, vec3) }, uPaper: { value: 1 }, uBack: { value: [vec3(), vec3()] }, uSharp: { value: .5 }, uRainbow: { value: 0 }, uHue: { value: four(() => new THREE.Matrix4()) }, uTrap: { value: new THREE.Vector2(0, 1) }, uDepth: { value: new THREE.Vector2(0, 1) }, uBloom: { value: null }, uBones: { value: Array.from({ length: 26 }, () => new THREE.Vector4()) },
+  uCam: { value: mat3() }, uPrevCam: { value: mat3() }, uBeacon: { value: new THREE.Vector3(0, 0, -3) }, uShift: { value: vec3() },
+  uTan: { value: 1 }, uPrevTan: { value: 1 }, uWarp: { value: mat3() }, uReset: { value: 1 }, uStill: { value: 0 }, uKey: { value: 1 }, uGuide: { value: 0 },
+  uTime: { value: 0 }, uFrame: { value: 0 },
+  uSteps: { value: 100 }, uShadow: { value: 0 }, uDust: { value: 8 },
+  uPre: { value: null }, uCur: { value: null }, uHist: { value: null }, uTex: { value: null },
+  uBoost: { value: 0 }, uHit: { value: 0 }, uFlash: { value: 0 }, uVisor: { value: 1 }, uTravel: { value: 0 },
+  uSpeed: { value: 0 }, uDamage: { value: 0 }, uFade: { value: 0 }, uSeed: { value: 0 },
+};
+const material = frag => new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: frag, uniforms: U, depthTest: false, depthWrite: false,
+});
+const coneMats = TILES.map(() => material('')), marchMat = material(''), taaMat = material(TAA), postMat = material(POST), bloomMat = material(BLOOM);
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), marchMat);
+quad.frustumCulled = false;
+const scene = new THREE.Scene(); scene.add(quad);
+const camera = new THREE.Camera();
+const makeRT = mips => new THREE.WebGLRenderTarget(4, 4, {
+  type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: mips,
+  minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter,
+});
+const preRTs = TILES.map(() => makeRT(false)), curRT = makeRT(true), bloomRT = makeRT(false), hist = [makeRT(false), makeRT(false)];
+let flip = 0, still = 0;            // still: frames since anything last moved
+function pass(mat, rt) { quad.material = mat; renderer.setRenderTarget(rt); renderer.render(scene, camera); }
+
+/* ---- Looks. Linear RGB: stone, pigments A B C, background, horizon, accent, suit ---- */
+const LOOKS = [
+  { name: 'JADE', paper: 1, sky: ['#c4e6d0', '#dcf1e4'], colors: [[.58, .60, .50], [.085, .23, .06], [.23, .34, .17], [.46, .48, .40], [1.75, 1.95, 1.80], [1.25, 1.62, 1.40], [1.0, .30, .05], [.85, .10, .035]] },
+  { name: 'PRISM', paper: 0, colors: [[.11, .21, .29], [.80, .012, .40], [.80, .03, .05], [.72, .56, .015], [.012, .011, .022], [.035, .018, .06], [.25, .95, 1.0], [.90, .90, .86]] },
+  { name: 'RAINBOW', paper: 0, colors: [[.13, .19, .25], [.80, .02, .03], [.80, .58, .02], [.03, .08, .70], [.012, .011, .022], [.035, .018, .06], [.25, .95, 1.0], [.90, .90, .86]] },      // creases take HUES instead of the pigments
+  { name: 'VERDIGRIS', paper: 1, sky: ['#efe2c6', '#cfe5e2'], colors: [[.88, .80, .66], [.10, .56, .48], [.80, .34, .10], [.24, .44, .66], [1.72, 1.85, 1.80], [1.90, 1.80, 1.55], [1.0, .42, .10], [.80, .12, .03]] },
+  { name: 'TERRACOTTA', paper: 1, sky: ['#efe3cc', '#b9d6e8'], colors: [[.66, .40, .24], [.36, .055, .035], [.72, .30, .05], [.05, .20, .22], [1.05, 1.55, 1.95], [1.75, 1.65, 1.45], [1.0, .55, .08], [.02, .16, .20]] },
+  { name: 'GLACIER', paper: 0, colors: [[.42, .60, .72], [.015, .10, .55], [.02, .42, .50], [.28, .10, .55], [.008, .030, .050], [.020, .085, .115], [1.0, .35, .10], [.95, .28, .05]] },
+  { name: 'CORAL', paper: 1, sky: ['#f3d2c6', '#f4e3de'], colors: [[.86, .70, .60], [.78, .13, .10], [.70, .08, .26], [.86, .44, .10], [1.95, 1.62, 1.55], [1.90, 1.42, 1.30], [.10, .55, .60], [.02, .22, .30]] },
+  { name: 'GILT', paper: 0, colors: [[.30, .19, .10], [.85, .46, .08], [.66, .17, .05], [.03, .34, .24], [.016, .010, .008], [.050, .026, .014], [.40, .85, 1.0], [.80, .84, .88]] },
+];
+/* The light that comes out of the tone mapper as this screen colour (POST, run backwards). */
+const RRT = new THREE.Matrix3().set(.59719, .35458, .04823, .07600, .90834, .01566, .02840, .13383, .83777).invert();
+const ODT = new THREE.Matrix3().set(1.60475, -.53108, -.07367, -.10208, 1.10813, -.00605, -.00327, -.07276, 1.07602).invert();
+function lightFor(hex, exposure) {
+  const v = vec3().fromArray([1, 3, 5].map(i => Math.pow(parseInt(hex.slice(i, i + 2), 16) / 255, 2.2))).applyMatrix3(ODT);
+  const back = y => { const a = 1 - .983729 * y, b = .0245786 - .432951 * y, c = -.000090537 - .238081 * y; return (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a); };
+  return v.set(back(v.x), back(v.y), back(v.z)).applyMatrix3(RRT).divideScalar(exposure);
+}
+function applyLook() {
+  const l = LOOKS[opt.look]; l.colors.forEach((c, i) => U.uLook.value[i].set(...c));
+  if (l.sky) l.sky.forEach((c, i) => U.uBack.value[i].copy(lightFor(c, 1.32))); else { U.uBack.value[0].set(...l.colors[5]); U.uBack.value[1].set(...l.colors[4]); }
+  U.uRainbow.value = l.name === 'RAINBOW' ? 1 : 0; U.uPaper.value = l.paper; U.uReset.value = 1; document.documentElement.dataset.paper = l.paper;
+}
+
+/* ---- Quality tiers. The picture always has the full resolution of the screen; a tier sets how
+   many pixels are marched per frame and how large the picture may be (in millions). The governor
+   moves the first up and down with how smoothly the frames arrive. ---- */
+const QUALITY = [
+  { name: 'LOW',  out: 1.6, budget: 0.18, steps: 60,  iters: 20, shadow: 8, dust: 5 },
+  { name: 'MED',  out: 2.4, budget: 0.27, steps: 80, iters: 24, shadow: 13, dust: 9 },
+  { name: 'HIGH', out: 3.7, budget: 0.80, steps: 140, iters: 30, shadow: 24, dust: 14 },
+];
+const store = {
+  get(k, d) { try { return localStorage.getItem('event-horizon.' + k) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('event-horizon.' + k, v); } catch { /* private mode: not saved */ } },
+};
+const clamp3 = v => Math.min(2, Math.max(0, v || 0));
+const DISTANCE = [['NEAR', 15], ['FAR', 150], ['ENDLESS', 4000]];      // render distance in body lengths
+const opt = {
+  quality: Math.min(2, Math.max(0, +store.get('quality', 1) || 0)),
+  adaptive: true,                // false pins the tier's full resolution
+  form: 1, look: clamp3(+store.get('look', 0)), stars: store.get('stars', '1') === '1',
+  visor: store.get('visor2', '0') === '1', sound: store.get('sound', '1') === '1', far: clamp3(+store.get('far', 2)),
+};
+let governor = 1, outScale = 1;   // share of the marching budget in use, share of the picture size
+let ignoreUntil = 0;               // no measuring while shaders compile
+const DENSITY = 8;                // at least one marched pixel per 8 screen pixels: below that the image falls apart
+/* Each world comes with its own colours; LOOK still changes them. */
+function enterWorld(i) {
+  opt.form = i; 
+  // Rainbow is kept from world to world; otherwise each world wears its own colours.
+  if (LOOKS[opt.look].name !== 'RAINBOW') opt.look = form().look ? LOOKS.findIndex(x => x.name === form().look) : clamp3(+store.get('look', 0));
+  applyLook(); compileForm(); spawn(); g.v = .8; vel.set(0, 0, 0); U.uFade.value = 0; paintOptions();
+}
+function compileForm() {                          // each structure gets its own shader variant
+  coneMats.forEach((m, i) => { m.fragmentShader = coneGLSL(TILES[i]); m.needsUpdate = true; }); marchMat.fragmentShader = marchGLSL();
+  marchMat.needsUpdate = true; ignoreUntil = performance.now() + 2000;
+}
+function resize() {
+  const w = innerWidth, h = innerHeight, q = QUALITY[opt.quality];
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2, Math.sqrt(q.out * 1e6 / (w * h))) * outScale);
+  renderer.setSize(w, h, false);
+  renderer.getDrawingBufferSize(U.uOut.value);
+  const out = U.uOut.value, k = Math.min(1, Math.sqrt(Math.max(q.budget * governor * 1e6 / (out.x * out.y), 1 / DENSITY)));
+  const rw = Math.max(64, Math.round(out.x * k)), rh = Math.max(64, Math.round(out.y * k));
+  U.uRes.value.set(rw, rh); curRT.setSize(rw, rh);
+  if (hist[0].width !== out.x || hist[0].height !== out.y) { for (const rt of hist) rt.setSize(out.x, out.y); U.uReset.value = 1; }
+  preRTs.forEach((rt, i) => rt.setSize(Math.ceil(rw / TILES[i]), Math.ceil(rh / TILES[i])));
+  bloomRT.setSize(Math.ceil(out.x / 4), Math.ceil(out.y / 4)); still = 0;
+  U.uSteps.value = q.steps; U.uShadow.value = q.shadow; U.uDust.value = opt.stars ? q.dust : 0; U.uIters.value = q.iters; U.uFar.value = DISTANCE[opt.far][1];
+}
+addEventListener('resize', resize);
+
+/* =====================================================================================
+   WORLD: the camera's orbit state and the CPU copy of the distance field
+   ===================================================================================== */
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const frac = x => x - Math.floor(x);
+const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
+
+const g = {                      // game state
+  mode: 'title', L: 0, v: 1, time: 0, travel: 0,      // L = ln(magnification)
+  vx: 0, vy: 0, yaw: 0, pitch: 0, bank: 0, boost: 0, brake: 0,
+  hull: 1, energy: 1, energyLock: false, score: 0, mult: 1, safe: 0, orbit: 0, tumble: 0, dive: 0, lean: 0,
+  free: false, hover: 0, pace: 0, tx: 0, ty: 0, zoom: 0,      // explore mode: blend, speed, pending turn and zoom
+  hit: 0, flash: 0, shake: 0, near: 1, ahead: 3, reach: 3, idle: 9, pull: 0, fit: 1, best: +store.get('best', 0) || 0, decade: 0,
+};
+/* Z, C: 3-vectors. J, Q: 3x3, stored as three columns. q: shape parameters. */
+const noTone = () => ({ tA: [0, 0, 0, 0, 0, 0], tG: Array.from({ length: 6 }, () => [0, 0, 0]) });     // two tones, then fold colour: r, g, b, coverage
+const W = { Z: [0, 0, 0], C: [0, 0, 0], J: [], Q: [], q: [2, .25, 1, 0], dr: 1, eta: 1, folded: 0, above: [], trail: [], drift: 0,
+  ...noTone() };       // colour of absorbed iterations: value and gradient
+const form = () => STRUCTURES[opt.form];
+
+// Spectral norm of a 3x3 (power iteration on J^T J): the largest stretch J applies.
+function norm3(m) {
+  let v = [.62, .55, .56], n = 0;
+  for (let i = 0; i < 12; i++) {
+    const a = [0, 1, 2].map(r => m[0][r] * v[0] + m[1][r] * v[1] + m[2][r] * v[2]);
+    const b = m.map(c => c[0] * a[0] + c[1] * a[1] + c[2] * a[2]);
+    n = Math.hypot(...b); if (n === 0) return 0;
+    v = b.map(x => x / n);
+  }
+  return Math.sqrt(n);
+}
+const measure = () => { W.dr = norm3(W.J); W.eta = norm3(W.Q); };
+
+/* Mirror of GLSL map(), at body-space point (x, y, z). */
+const tz = [0, 0, 0], tc = [0, 0, 0];
+function mapJS(x, y, z, eps = .002) {
+  const { Z, C, J, Q } = W, S = form(), bail = U.uBail.value, iters = U.uIters.value;
+  for (let r = 0; r < 3; r++) {
+    tz[r] = Z[r] + J[0][r] * x + J[1][r] * y + J[2][r] * z;
+    tc[r] = C[r] + Q[0][r] * x + Q[1][r] * y + Q[2][r] * z;
+  }
+  let dr = W.dr, r = Math.hypot(tz[0], tz[1], tz[2]); aux.sum = 0;
+  for (let i = 0; i < iters && r <= bail && dr <= 2 / eps; i++) {
+    aux.dr = dr; dr = dr * S.js(tz, tc, tz, W.q) + (S.fixed ? 0 : W.eta);
+    r = Math.hypot(tz[0], tz[1], tz[2]);
+  }
+  return Math.min(S.jsDE(r, dr, tz, tc, W.eta), 4);         // the exact set: at most a pixel or so inside the smooth surface that is drawn
+}
+function gradJS(e = .01) {
+  const n = [mapJS(e, 0, 0) - mapJS(-e, 0, 0), mapJS(0, e, 0) - mapJS(0, -e, 0), mapJS(0, 0, e) - mapJS(0, 0, -e)];
+  const l = Math.hypot(...n) || 1; return n.map(v => v / l);
+}
+/* Free distance along a direction, and how roomy the way there is. */
+const ray = { t: 0, room: 0 };
+function castJS(dx, dy, dz, far = 12, ox = 0, oy = 0, oz = 0) {
+  let t = .02, room = 1;
+  for (let i = 0; i < 60 && t < far; i++) {
+    const d = mapJS(ox + dx * t, oy + dy * t, oz + dz * t, .004 * t + .001);
+    if (d < .006 * t + .002) break;
+    if (t < ray.t * .8) room = Math.min(room, d * 4);
+    t += d;
+  }
+  ray.t = t; ray.room = room; return t;
+}
+
+/* Mirror of GLSL tone(). */
+const toneJS = z => {
+  const r = Math.hypot(...z) + 1e-6;
+  return [Math.min(r / form().span, 1.6) - U.uMean.value, (1.6 * z[0] * z[1] + .8 * z[2] * Math.abs(z[2])) / (r * r)];
+};
+const creaseJS = r => { const x = clamp((r - U.uTrap.value.x) / (U.uTrap.value.y - U.uTrap.value.x), 0, 1); return 1 - x * x * (3 - 2 * x); };
+const spectrumJS = f => { const i = Math.floor(f), t = f - i; return HUES[i % 7].map((v, k) => v + (HUES[(i + 1) % 7][k] - v) * t); };
+/* Average radius term over visible surface points, so that finer detail never shifts the hue. */
+function calibrateTone() {
+  U.uMean.value = 0; let sum = 0, n = 0; const radii = [], growth = [];
+  for (let k = 0; k < 600; k++) {
+    const d = [fwd.x + (Math.random() - .5) * .8, fwd.y + (Math.random() - .5) * .8, fwd.z + (Math.random() - .5) * .8], l = Math.hypot(...d);
+    const t = castJS(d[0] / l, d[1] / l, d[2] / l); if (t > 11) continue;
+    const z = [0, 1, 2].map(r => W.Z[r] + W.J[r][r] * d[r] / l * t), c = [...z];
+    let dr = W.dr;
+    for (let i = 0; i < 9 && dr < 300; i++) { sum += toneJS(z)[0]; n++; const r = Math.hypot(...z); if (i && r < form().bail) radii.push(r); const k = form().js(z, c, z, W.q); if (k > 1) growth.push(Math.log(k)); dr = dr * k + (form().fixed ? 0 : W.eta); }
+  }
+  growth.sort((a, b) => a - b); U.uDepth.value.y = growth[growth.length >> 1] || 1;
+  U.uMean.value = n ? sum / n : .5;
+  // Creases are where the orbit comes closest to the middle: the lower part of what occurs in this world.
+  radii.sort((a, b) => a - b); const part = f => radii[Math.floor(radii.length * f)] ?? f;
+  U.uTrap.value.set(part(.12), Math.max(part(.50), part(.12) + 1e-3));
+}
+
+/* Move by m (body units), then shrink the body by factor f. */
+function advance(mx, my, mz, f) {
+  const { C, Q } = W;
+  for (let r = 0; r < 3; r++) C[r] += Q[0][r] * mx + Q[1][r] * my + Q[2][r] * mz;
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) Q[c][r] *= f;
+  for (let i = -1; i < W.above.length; i++) {
+    const { Z, J, tA, tG } = i < 0 ? W : W.above[i];
+    for (let r = 0; r < 3; r++) Z[r] += J[0][r] * mx + J[1][r] * my + J[2][r] * mz;
+    for (let k = 0; k < tG.length; k++) { const G = tG[k]; tA[k] += G[0] * mx + G[1] * my + G[2] * mz; G[0] *= f; G[1] *= f; G[2] *= f; }
+    for (let c = 0; c < 3; c++) { const v = J[c]; v[0] *= f; v[1] *= f; v[2] *= f; }
+  }
+  W.drift = (W.drift + Math.hypot(mx, my, mz)) / f; W.dr *= f; W.eta *= f; g.L -= Math.log(f);
+  target.x = (target.x - mx) / f; target.y = (target.y - my) / f; target.z = (target.z - mz) / f;
+  for (const c of W.trail) { c.p[0] = (c.p[0] - mx) / f; c.p[1] = (c.p[1] - my) / f; c.p[2] = (c.p[2] - mz) / f; }
+  // Compose "current -> previous frame" for the temporal filter: X_old = X_new * f + m.
+  moved.set(mx, my, mz).applyMatrix3(U.uWarp.value); U.uShift.value.add(moved); U.uWarp.value.multiplyScalar(f);
+}
+const moved = vec3(), relax = mat3(), inverse = mat3();
+
+/* Formulas that are not conformal (the Mandelbulb) stretch their detail a little more with
+   every iteration, until deep zooms show nothing but streaks. This eases the accumulated
+   stretch out again, a fraction of a percent per frame: p_old = B p_new with B close to 1.
+   It follows the change of scale (dL), so nothing ever bends while you hover. */
+function relaxStretch(dL) {
+  const { J, Q } = W, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const s = [0, 1, 2].map(i => [0, 1, 2].map(j => dot(J[i], J[j]))), tr = (s[0][0] + s[1][1] + s[2][2]) / 3;
+  if (!(tr > 0)) return;
+  const k = Math.min(.05, .6 * Math.abs(dL)); if (k < 1e-7) return;
+  const B = s.map((row, i) => row.map((v, j) => (i === j ? 1 + k : 0) - k * v / tr));
+  const mul = m => { const o = B.map(b => [0, 1, 2].map(r => m[0][r] * b[0] + m[1][r] * b[1] + m[2][r] * b[2])); for (let c = 0; c < 3; c++) m[c] = o[c]; };
+  mul(Q);
+  for (const S of [W, ...W.above]) { mul(S.J); for (const G of S.tG) { const o = B.map(b => dot(b, G)); G[0] = o[0]; G[1] = o[1]; G[2] = o[2]; } }
+  relax.set(...B[0], ...B[1], ...B[2]);
+  U.uWarp.value.multiply(relax); target.applyMatrix3(inverse.copy(relax).invert()); measure();
+  for (const c of W.trail) c.p = tmp.fromArray(c.p).applyMatrix3(inverse).toArray();
+}
+
+/* The infinite zoom: absorb one iteration into the state whenever F is linear across the
+   visible neighbourhood. J comes from central differences, so this works for any F. */
+const PROBES = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1], [1, 1, -1], [1, -1, 1], [-1, 1, 1]].flatMap(v => {
+  const l = Math.hypot(...v), a = v.map(x => x / l); return [a, a.map(x => -x)]; });
+const F = (p, S) => {
+  const out = [0, 0, 0], z = [0, 0, 0], c = [0, 0, 0];
+  for (let r = 0; r < 3; r++) {
+    z[r] = S.Z[r] + S.J[0][r] * p[0] + S.J[1][r] * p[1] + S.J[2][r] * p[2];
+    c[r] = W.C[r] + W.Q[0][r] * p[0] + W.Q[1][r] * p[1] + W.Q[2][r] * p[2];
+  }
+  form().js(z, c, out, W.q); return out;
+};
+/* One more iteration for the state S as a linear map, or null if F bends space (or colour)
+   by more than tol across the neighbourhood. */
+function linearise(S, tol, reach = REACH) {
+  const h = .01, Z = F([0, 0, 0], S), ends = [[h, 0, 0], [0, h, 0], [0, 0, h]].map(e => [e, e.map(x => -x)]);
+  if (form().js([...S.Z], W.C, [0, 0, 0], W.q) === 1) return null; // the orbit has arrived: nothing left to absorb
+  if (Math.hypot(...Z) > form().bail * .6) return null;           // the orbit escapes: nothing to absorb
+  const slope = f => ends.map(([a, b]) => { const u = f(a), v = f(b); return u.map((x, r) => (x - v[r]) / (2 * h)); });
+  const at = W.above.indexOf(S), index = at < 0 ? W.folded : W.folded - W.above.length + at, weight = Math.max(.08, Math.pow(.56, index));
+  // What this iteration adds to the colour: its two tones, and its fold colour laid over the earlier ones.
+  const f = form().tint === 'scale' ? (((Math.log(norm3(S.J)) + g.L - Math.log(form().start.size)) / U.uDepth.value.y) % 7 + 7) % 7 : (index - 1) % 7;
+  const hue = index > 0 ? [...spectrumJS(f), 1] : null, strength = Math.max(.30, .94 * Math.pow(.70, index - 1));
+  const tone = p => {
+    const z = [0, 1, 2].map(r => S.Z[r] + S.J[0][r] * p[0] + S.J[1][r] * p[1] + S.J[2][r] * p[2]), a = hue ? creaseJS(Math.hypot(...z)) * strength : 0;
+    const under = k => S.tA[k] + S.tG[k][0] * p[0] + S.tG[k][1] * p[1] + S.tG[k][2] * p[2];
+    return [...toneJS(z).map(v => v * weight), ...[0, 1, 2, 3].map(k => a ? a * (hue[k] - under(k + 2)) : 0)];
+  };
+  const J = slope(p => F(p, S)), t0 = tone([0, 0, 0]), t1 = slope(tone);     // tone includes its weight
+  if (tol < 1) {
+    const size = norm3(J) * reach;
+    for (const d of PROBES) {
+      const p = d.map(x => x * reach), y = F(p, S), c = tone(p);
+      for (let r = 0; r < 3; r++) if (Math.abs(y[r] - Z[r] - J[0][r] * p[0] - J[1][r] * p[1] - J[2][r] * p[2]) > size * tol) return null;
+      for (let k = 0; k < 6; k++) if (Math.abs(c[k] - t0[k] - t1[0][k] * p[0] - t1[1][k] * p[1] - t1[2][k] * p[2]) > tol * (k < 2 ? 2.5 : 5)) return null;
+    }
+  }
+  return { Z, J, t0, t1 };
+}
+const FINE = 1.2e-4;             // below this |J|, 32-bit floats would start to show: absorb anyway
+function absorb() {
+  for (let guard = 0; guard < 8 && W.dr * REACH <= .5; guard++) {
+    const l = linearise(W, W.dr < FINE ? 1 : .02);
+    if (!l) return;
+    W.above.push({ Z: W.Z, J: W.J, tA: W.tA, tG: W.tG }); if (W.above.length > 400) W.above.shift();
+    // The colour this iteration gave to the neighbourhood stays with it.
+    W.tA = W.tA.map((v, k) => v + l.t0[k]); W.tG = W.tG.map((G, k) => G.map((v, c) => v + l.t1[c][k]));
+    W.Z = l.Z; W.J = l.J; W.folded++; measure();
+  }
+}
+/* An absorbed iteration is only right near the place where it was absorbed. After flying some way,
+   go back to a state so early that the move was nothing to it, and absorb again from here. */
+function anchor() {
+  if (W.drift < .5) return;
+  let A = null;
+  while (W.above.length) { A = W.above.pop(); W.folded--; if (norm3(A.J) * W.drift < 1e-4) break; }
+  W.drift = 0; if (!A) return;
+  W.Z = A.Z; W.J = A.J; W.tA = A.tA; W.tG = A.tG; measure();
+  for (let n = -1; n !== W.folded;) { n = W.folded; absorb(); }
+}
+/* The way back out: as the body grows, absorbed iterations stop being linear and are handed
+   back to the GPU. Their states were kept, and moved along, in W.above. */
+function release() {
+  for (let guard = 0; guard < 8 && W.above.length; guard++) {
+    const A = W.above[W.above.length - 1], d = norm3(A.J);
+    if (d * REACH <= .5 && (d < FINE * 1.3 || linearise(A, .03))) return;
+    W.above.pop(); W.Z = A.Z; W.J = A.J; W.tA = A.tA; W.tG = A.tG; W.folded--; measure();
+  }
+}
+
+function syncWorld() {
+  U.uC.value.set(...W.C); U.uParam.value.set(...W.q);
+  U.uDepth.value.set((g.L - Math.log(form().start.size)) % (7 * U.uDepth.value.y), U.uDepth.value.y);
+  const put = (u, m) => u.set(m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2]);
+  put(U.uQ.value, W.Q); U.uEta.value = W.eta;
+  // For each shell the deepest state that is still accurate over all of it.
+  const states = [...W.above, W], top = states.length - 1; let k = top;
+  [0, 60, 700, 8000].forEach((reach, i) => {
+    if (reach) while (k > 0 && !linearise(states[k - 1], .02, reach)) k--;
+    const S = states[k]; put(U.uJ.value[i], S.J); U.uZ.value[i].set(...S.Z); U.uDr.value[i] = norm3(S.J); U.uFold.value[i] = W.folded - (top - k);
+    U.uToneA.value[i].set(...S.tA); U.uToneX.value[i].set(...S.tG[0]); U.uToneY.value[i].set(...S.tG[1]);
+    const h = [2, 3, 4, 5]; U.uHue.value[i].set(...h.flatMap(k => [...S.tG[k], S.tA[k]]));
+  });
+}
+function setBail() { U.uBail.value = form().bail; }
+
+/* Place the person above the whole fractal, looking down at it. */
+const view = vec3(), fwd = vec3(), up = vec3(), right = vec3(), target = new THREE.Vector3(0, 0, -3);
+let safeState = null, safeClock = 0, lost = 0;
+const saveState = () => { safeState = JSON.stringify({ W, L: g.L, f: fwd.toArray(), u: up.toArray(), t: target.toArray() }); };
+function rescue() {              // go back to the last spot that had room and a way down
+  const s = JSON.parse(safeState); Object.assign(W, s.W); g.L = s.L; lost = 0;
+  fwd.fromArray(s.f); up.fromArray(s.u); target.fromArray(s.t); g.vx = g.vy = 0; view.copy(fwd); U.uReset.value = 1;
+}
+// Key light: over the shoulder. It follows so slowly that it reads as fixed.
+const sunGoal = v => v.set(0, 0, 0).addScaledVector(fwd, -.55).addScaledVector(up, .62).addScaledVector(right, -.58).normalize();
+function spawn() {
+  const s = form().start, k = s.size, I = () => [[k, 0, 0], [0, k, 0], [0, 0, k]];
+  g.L = 0; Object.assign(W, { Z: [...s.at], C: [...s.at], J: I(), Q: I(), q: form().param(g.dive), folded: 0, above: [], trail: [], drift: 0, ...noTone() });
+  measure(); aim.set(0, 0, 0); g.reach = 3; fwd.set(-s.at[0], -s.at[1], -s.at[2]).normalize(); up.set(...s.up); right.crossVectors(fwd, up).normalize(); up.crossVectors(right, fwd);
+  target.copy(fwd).multiplyScalar(3); view.copy(fwd); sunGoal(U.uSun.value); g.orbit = 0; score0 = 0; setBail(); calibrateTone(); U.uReset.value = 1; saveState();
+}
+
+/* =====================================================================================
+   AUDIO: everything is synthesised
+   ===================================================================================== */
+const audio = {
+  ctx: null,
+  start() {
+    if (this.ctx) { this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const x = this.ctx = new AC();
+    this.master = x.createGain(); this.master.gain.value = 0;
+    const comp = x.createDynamicsCompressor(); this.master.connect(comp).connect(x.destination);
+
+    // Sub-bass drone: detuned sines and a triangle through a low-pass.
+    this.droneLP = x.createBiquadFilter(); this.droneLP.type = 'lowpass'; this.droneLP.frequency.value = 160;
+    this.droneGain = x.createGain(); this.droneGain.gain.value = 0.3; this.droneLP.connect(this.droneGain).connect(this.master);
+    this.drones = [[1, 'sine', .8], [1.007, 'sine', .6], [2.01, 'triangle', .3], [3.02, 'sawtooth', .07]].map(([ratio, type, vol]) => {
+      const o = x.createOscillator(), a = x.createGain(); o.type = type; a.gain.value = vol; o.frequency.value = 50 * ratio;
+      o.connect(a).connect(this.droneLP); o.start(); return { o, ratio };
+    });
+
+    // Pink noise loop (Paul Kellet's filter), used by the wind and the collision crunch.
+    const len = x.sampleRate * 4, buf = this.noise = x.createBuffer(1, len, x.sampleRate), d = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = .99765 * b0 + w * .0990460; b1 = .963 * b1 + w * .2965164; b2 = .57 * b2 + w * 1.0526913;
+      d[i] = (b0 + b1 + b2 + w * .1848) * .16;
+    }
+    const wind = (type, f, q) => {
+      const s = x.createBufferSource(), flt = x.createBiquadFilter(), a = x.createGain();
+      s.buffer = buf; s.loop = true; flt.type = type; flt.frequency.value = f; flt.Q.value = q; a.gain.value = 0;
+      s.connect(flt).connect(a).connect(this.master); s.start(0, Math.random() * 3); return { flt, a };
+    };
+    this.wind = wind('bandpass', 400, .7); this.whoosh = wind('bandpass', 1500, 1.6);
+
+    // Feedback echo for the chimes.
+    this.echo = x.createDelay(1); this.echo.delayTime.value = .31;
+    const fb = x.createGain(); fb.gain.value = .45; this.echo.connect(fb).connect(this.echo); this.echo.connect(this.master);
+  },
+  update(playing) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, set = (p, v, k = .12) => { if (Number.isFinite(v)) p.setTargetAtTime(v, t, k); };
+    set(this.master.gain, opt.sound && playing ? .75 : 0, .2);
+    const base = 58 - 26 * clamp((g.v - .6) / 4, 0, 1);                       // faster = deeper
+    this.drones.forEach(d => set(d.o.frequency, base * d.ratio, .3));
+    set(this.droneLP.frequency, 130 + 90 * g.boost);
+    set(this.wind.flt.frequency, 260 + g.v * 170 + g.boost * 700);
+    set(this.wind.a.gain, .1 + .22 * clamp(g.v / 4, 0, 1) + .14 * g.boost);
+    const prox = Math.pow(1 - clamp((g.near - BODY) / .25, 0, 1), 1.6);   // SDF proximity
+    set(this.whoosh.flt.frequency, 700 + prox * 2600 + g.boost * 900, .05);
+    set(this.whoosh.a.gain, prox * .55 * clamp(g.v / 2, .2, 1.4), .05);
+  },
+  chime(step) {
+    if (!this.ctx) return;
+    const x = this.ctx, root = 523.25 * Math.pow(2, [0, 2, 4, 7, 9][step % 5] / 12);
+    [1, 1.5, 2, 3.01, 4.24].forEach((r, i) => {
+      const o = x.createOscillator(), a = x.createGain(), t = x.currentTime + i * .075;
+      o.frequency.value = root * r; a.gain.setValueAtTime(0, t);
+      a.gain.linearRampToValueAtTime(.09 / (i + 1), t + .008); a.gain.exponentialRampToValueAtTime(1e-4, t + 2.4 - i * .25);
+      o.connect(a); a.connect(this.master); a.connect(this.echo); o.start(t); o.stop(t + 2.5);
+    });
+  },
+  crunch(force) {
+    if (!this.ctx) return;
+    const x = this.ctx, t = x.currentTime, s = x.createBufferSource(), o = x.createOscillator();
+    const pre = x.createGain(), ws = x.createWaveShaper(), lp = x.createBiquadFilter(), a = x.createGain();
+    s.buffer = this.noise; o.type = 'square'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(26, t + .5);
+    ws.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 9)); pre.gain.value = 2.2;
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(1900, t); lp.frequency.exponentialRampToValueAtTime(70, t + .6);
+    a.gain.setValueAtTime(.65 * force, t); a.gain.exponentialRampToValueAtTime(1e-3, t + .75);
+    s.connect(pre); o.connect(pre); pre.connect(ws).connect(lp).connect(a).connect(this.master);
+    s.start(t, Math.random() * 3); o.start(t); s.stop(t + .8); o.stop(t + .8);
+  },
+};
+
+/* =====================================================================================
+   INPUT
+   ===================================================================================== */
+const $ = id => document.getElementById(id);
+const held = new Set();
+const down = (...codes) => codes.some(c => held.has(c)) ? 1 : 0;
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyC', 'ShiftLeft', 'ShiftRight']);
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.body.classList.contains('editing')) { if (e.code === 'Escape') closeEditor(); return; }      // typing, not flying
+  if (g.mode === 'playing' && GAME_KEYS.has(e.code)) { held.add(e.code); e.preventDefault(); }
+  if (e.repeat) return;
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (g.mode === 'playing') pause(); else if (g.mode === 'paused' && e.code === 'KeyP') begin(g.free); }
+  if (e.code === 'KeyE' && g.mode === 'playing') setFree(!g.free);
+  if (e.code === 'KeyQ') $('oQuality').click();
+  if (e.code === 'KeyF') $('oForm').click();
+  // Arrow keys walk through the worlds wherever they are on offer.
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.code];
+  if (step && g.mode !== 'playing' && $('worlds').offsetParent) { e.preventDefault(); pickWorld((opt.form + step + STRUCTURES.length) % STRUCTURES.length); if ($('worlds').contains(document.activeElement)) $('worlds').children[opt.form].focus(); }
+  if (e.code === 'KeyL') $('oLook').click();
+  if (e.code === 'KeyG') $('oFar').click();
+  if (e.code === 'KeyT') $('oStars').click();
+  if (e.code === 'KeyV') $('oVisor').click();
+  if (e.code === 'KeyM') $('oSound').click();
+});
+addEventListener('keyup', e => held.delete(e.code));
+let padZoom = 0, dragging = false, lastX = 0, lastY = 0;
+const look = (dx, dy) => { if (g.free) { g.tx += dx * .0022; g.ty += dy * .0022; return; } g.yaw = clamp(g.yaw + dx * .0016, -.6, .6); g.pitch = clamp(g.pitch - dy * .0016, -.5, .5); };
+let lockable = true;
+function lockPointer() {         // hides the pointer so that the mouse can turn you without end
+  if (!matchMedia('(pointer: fine)').matches || document.pointerLockElement || !canvas.requestPointerLock) return;
+  try { canvas.requestPointerLock()?.catch?.(() => { lockable = false; }); } catch { lockable = false; /* dragging still works */ }
+}
+for (const b of document.querySelectorAll('#pads [data-key], #pads [data-zoom]')) {
+  const press = on => { if (b.dataset.key) held[on ? 'add' : 'delete'](b.dataset.key); else padZoom = on ? +b.dataset.zoom : 0; };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(true); });
+  b.addEventListener('pointerup', () => press(false)); b.addEventListener('pointercancel', () => press(false));
+}
+canvas.addEventListener('pointerdown', e => {
+  if (g.mode !== 'playing') return;
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  if (e.pointerType === 'mouse') lockPointer();
+});
+canvas.addEventListener('wheel', e => { if (g.mode === 'playing' && g.free) { e.preventDefault(); g.zoom = clamp(g.zoom - clamp(e.deltaY, -120, 120) * .0022, -1.2, 1.2); } }, { passive: false });
+addEventListener('pointerup', () => { dragging = false; });
+addEventListener('pointercancel', () => { dragging = false; });
+addEventListener('pointermove', e => {
+  if (g.mode !== 'playing') return;
+  if (document.pointerLockElement === canvas) look(e.movementX, e.movementY);
+  else if (dragging) { look(e.clientX - lastX, e.clientY - lastY); lastX = e.clientX; lastY = e.clientY; }
+});
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && g.mode === 'playing') pause(); });
+addEventListener('blur', () => { held.clear(); padZoom = 0; if (g.mode === 'playing') pause(); });
+
+/* =====================================================================================
+   FLOW AND UI
+   ===================================================================================== */
+const log10Depth = () => 1 + Math.max(g.L, 0) / Math.LN10;      // depth = 10 m * magnification
+const power = n => [...String(n)].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c] ?? '⁻').join('');
+function zoomText(l = g.L / Math.LN10) {                         // ×31, ×12,400, ×3.1·10⁹
+  return l < 6 ? '×' + Math.round(Math.pow(10, l) * (l < 1 ? 10 : 1)).toLocaleString('en-US').replace(/(\d)$/, l < 1 ? '.$1' : '$1') : '×' + Math.min(9.9, Math.pow(10, frac(l))).toFixed(1) + '·10' + power(Math.floor(l));
+}
+function setMode(m) { g.mode = m; document.body.className = m; }
+const KEYS = {
+  fall: [['WASD', 'steer'], ['Mouse', 'look'], ['Shift', 'boost'], ['Space', 'brake'], ['E', 'explore instead'], ['P', 'pause']],
+  free: [['WASD', 'fly'], ['Mouse', 'turn'], ['Space / C', 'up, down'], ['Scroll', 'shrink, grow'], ['Shift', 'fast'], ['E', 'fall instead'], ['P', 'pause']],
+};
+const keysHTML = () => KEYS[g.free ? 'free' : 'fall'].map(([k, v]) => '<span><b>' + k + '</b> ' + v + '</span>').join(' &nbsp; ');
+/* Fall or explore. Switching keeps the place, the scale and the speed. */
+function setFree(on) {
+  g.free = on; document.documentElement.classList.toggle('free', on); vel.copy(fwd).multiplyScalar(on ? Math.min(g.v, 1) : 0); g.zoom = g.tx = g.ty = 0;
+  if (!on) { g.v = Math.max(g.v, .6); g.safe = 1.5; score0 = 0; }
+  hint();
+}
+function begin(free) {
+  audio.start(); held.clear(); document.activeElement?.blur(); lockPointer();
+  if (g.mode !== 'paused') {
+    Object.assign(g, { v: .8, vx: 0, vy: 0, yaw: 0, pitch: 0, bank: 0, boost: 0, brake: 0, hull: 1, energy: 1,
+      energyLock: false, score: 0, mult: 1, safe: 0, hit: 0, flash: 0, shake: 0, decade: 1 });
+    spawn(); g.dive++; U.uFade.value = 0;
+  }
+  setMode('playing'); if (!!free !== g.free) setFree(!!free); else hint();
+}
+function panel(title, sub, button, small = '') { $('title').textContent = title; $('sub').textContent = sub; $('goText').textContent = button; $('goSub').textContent = small; }
+function home() { setMode('title'); panel('EVENT HORIZON', form().about || '', 'FALL', 'steer, dodge, score'); }
+/* Choosing a world shows it at once; from a paused flight it leaves that flight. */
+function pickWorld(i) { if (g.mode !== 'title') { g.free = false; document.documentElement.classList.remove('free'); setMode('title'); } enterWorld(i); home(); }
+function pause() {
+  setMode('paused'); panel('PAUSED', form().name + ', zoom ' + zoomText(), 'RESUME'); $('keys').innerHTML = keysHTML().replace('</b> pause', '</b> resume');
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+function die() {
+  const s = Math.floor(g.score), record = s > g.best;
+  if (record) { g.best = s; store.set('best', s); }
+  setMode('over');
+  panel('SIGNAL LOST', 'Zoom ' + zoomText() + '. Score ' + s.toLocaleString('en-US') + (record ? ', a new best.' : '. Best ' + g.best.toLocaleString('en-US') + '.'), 'FALL AGAIN');
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+let noteUntil = 0;
+function note(html, time = 2.2) { $('note').innerHTML = html; noteUntil = g.time + time; }
+const hint = () => note(matchMedia('(pointer: coarse)').matches ? 'Drag to ' + (g.free ? 'turn' : 'steer') : keysHTML() + (lockable ? '' : '<br>Click the picture to look around with the mouse'), 8);
+
+$('go').addEventListener('click', () => begin(g.mode === 'paused' ? g.free : false));
+$('roam').addEventListener('click', () => begin(true));
+function paintOptions() {
+  const put = (id, k, v) => { $(id).innerHTML = k + ' <b>' + v + '</b>'; if (v === 'ON' || v === 'OFF') $(id).setAttribute('aria-pressed', v === 'ON'); };
+  $('worlds').replaceChildren(...STRUCTURES.map((w, i) => {
+    const b = document.createElement('button'); b.textContent = w.name; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', i === opt.form); b.tabIndex = i === opt.form ? 0 : -1;
+    b.addEventListener('click', () => pickWorld(i)); return b;
+  }));
+  const more = (text, fn) => { const b = document.createElement('button'); b.className = 'more'; b.textContent = text; b.addEventListener('click', fn); $('worlds').append(b); };
+  if (form().own) more('EDIT', () => openEditor(opt.form));
+  more('+ YOUR OWN', () => openEditor(-1));
+  put('oQuality', 'QUALITY', QUALITY[opt.quality].name); put('oForm', 'WORLD', form().name);
+  put('oLook', 'LOOK', LOOKS[opt.look].name); put('oFar', 'DISTANCE', DISTANCE[opt.far][0]); put('oStars', 'STARS', opt.stars ? 'ON' : 'OFF');
+  put('oVisor', 'VISOR', opt.visor ? 'ON' : 'OFF'); put('oSound', 'SOUND', opt.sound ? 'ON' : 'OFF');
+}
+/* Worlds built here earlier. */
+try { for (const w of JSON.parse(store.get('own', '[]'))) STRUCTURES.push(worldFrom(w.name, w.text, w.measured)); } catch (err) { console.warn('A saved world could not be read:', err.message); }
+/* ---- The equation editor. Worlds are kept in this browser as a name and a text. ---- */
+const EXAMPLES = [      // from the Wikipedia article "Mandelbulb"
+  ['CUBIC', 'x = x^3 - 3x(y^2 + z^2) + x0\ny = -y^3 + 3y x^2 - y z^2 + y0\nz = z^3 - 3z x^2 + z y^2 + z0'],
+  ['QUINTIC', 'A = 0\nB = 0\nC = 2\nD = 0\nx = x^5 - 10x^3(y^2 + A y z + z^2) + 5x(y^4 + B y^3 z + C y^2 z^2 + B y z^3 + z^4) + D x^2 y z(y + z) + x0\ny = y^5 - 10y^3(z^2 + A x z + x^2) + 5y(z^4 + B z^3 x + C z^2 x^2 + B z x^3 + x^4) + D y^2 z x(z + x) + y0\nz = z^5 - 10z^3(x^2 + A x y + y^2) + 5z(x^4 + B x^3 y + C x^2 y^2 + B x y^3 + y^4) + D z^2 x y(x + y) + z0'],
+  ['POWER NINE', 'x = x^9 - 36x^7(y^2 + z^2) + 126x^5(y^2 + z^2)^2 - 84x^3(y^2 + z^2)^3 + 9x(y^2 + z^2)^4 + x0\ny = y^9 - 36y^7(z^2 + x^2) + 126y^5(z^2 + x^2)^2 - 84y^3(z^2 + x^2)^3 + 9y(z^2 + x^2)^4 + y0\nz = z^9 - 36z^7(x^2 + y^2) + 126z^5(x^2 + y^2)^2 - 84z^3(x^2 + y^2)^3 + 9z(x^2 + y^2)^4 + z0'],
+  ['BULB P, Q', 'n = 6\np = 6\nq = 4\nr = sqrt(x^2 + y^2 + z^2)\nphi = atan2(y, x)\ntheta = acos(z / r)\nx = r^n sin(p theta) cos(q phi) + x0\ny = r^n sin(p theta) sin(q phi) + y0\nz = r^n cos(p theta) + z0'],
+];
+let editing = -1, shaderError = '';
+const keepOwn = () => store.set('own', JSON.stringify(STRUCTURES.filter(w => w.own).map(w => ({ name: w.name, text: w.text, measured: w.measured }))));
+function openEditor(i) {
+  if (g.mode !== 'title') pickWorld(opt.form);
+  editing = i; const w = STRUCTURES[i]; $('edName').value = w ? w.name : ''; $('edText').value = w ? w.text : ''; $('edSay').textContent = '';
+  $('edDelete').hidden = !w; $('edBuild').textContent = w ? 'REBUILD' : 'BUILD'; document.body.classList.add('editing'); $(w ? 'edText' : 'edName').focus();
+}
+function closeEditor() { document.body.classList.remove('editing'); $('worlds').children[opt.form]?.focus({ preventScroll: true }); }
+EXAMPLES.forEach(([name, text]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = name; $('edExamples').append(b);
+  b.addEventListener('click', () => { $('edName').value = name; $('edText').value = text; $('edSay').textContent = ''; });
+});
+renderer.debug.onShaderError = (gl, program, vs, fs) => { shaderError = gl.getShaderInfoLog(fs) || gl.getProgramInfoLog(program) || 'unknown'; console.error(shaderError); };
+$('editor').addEventListener('submit', e => {
+  e.preventDefault(); let w; const before = opt.form, old = STRUCTURES[editing];
+  try { w = worldFrom($('edName').value, $('edText').value); } catch (err) { $('edSay').textContent = err.message; return; }
+  const at = editing < 0 ? STRUCTURES.length : editing; STRUCTURES[at] = w; shaderError = ''; enterWorld(at); render();
+  if (shaderError) {                                       // the graphics card refuses it: go back to what was there
+    if (old) STRUCTURES[at] = old; else STRUCTURES.pop();
+    enterWorld(before); $('edSay').textContent = 'Your graphics card can\'t run this formula. Try a shorter one.'; return;
+  }
+  keepOwn(); home(); $('sub').textContent = 'Your own equation: ' + w.notes.join(', '); closeEditor();
+});
+$('edClose').addEventListener('click', closeEditor);
+$('edDelete').addEventListener('click', () => { STRUCTURES.splice(editing, 1); keepOwn(); pickWorld(Math.min(editing, STRUCTURES.length - 1)); closeEditor(); });
+
+const option = (id, fn) => $(id).addEventListener('click', () => { fn(); paintOptions(); if (g.mode === 'playing') $(id).blur(); });
+option('oQuality', () => { opt.quality = (opt.quality + 1) % 3; governor = outScale = 1; store.set('quality', opt.quality); resize(); });
+/* In flight this opens the list instead of throwing your place away. */
+option('oForm', () => {
+  if (g.mode === 'title' || g.mode === 'over') { pickWorld((opt.form + 1) % STRUCTURES.length); return; }
+  if (g.mode === 'playing') pause();
+  document.body.classList.add('choose'); panel('CHOOSE A WORLD', 'Or resume where you are, zoom ' + zoomText(), 'RESUME');
+});
+$('padPause').addEventListener('click', pause);
+option('oLook', () => { opt.look = (opt.look + 1) % LOOKS.length; if (opt.look < 3) store.set('look', opt.look); applyLook(); });
+option('oFar', () => { opt.far = (opt.far + 1) % 3; store.set('far', opt.far); resize(); U.uReset.value = 1; });
+option('oStars', () => { opt.stars = !opt.stars; store.set('stars', opt.stars ? '1' : '0'); U.uDust.value = opt.stars ? QUALITY[opt.quality].dust : 0; });
+option('oVisor', () => { opt.visor = !opt.visor; store.set('visor2', opt.visor ? '1' : '0'); });
+option('oSound', () => { opt.sound = !opt.sound; store.set('sound', opt.sound ? '1' : '0'); });
+
+function paintHUD() {
+  $('depth').textContent = zoomText();
+  $('vel').textContent = Math.round(g.v * 60);
+  $('score').textContent = Math.floor(g.score).toLocaleString('en-US');
+  $('mult').textContent = '×' + g.mult.toFixed(1);
+  $('hullBar').firstElementChild.style.transform = 'scaleX(' + clamp(g.hull, 0, 1) + ')';
+  $('brakeBar').firstElementChild.style.transform = 'scaleX(' + g.energy + ')';
+  $('hullBar').classList.toggle('low', g.hull < .35);
+  $('brakeBar').classList.toggle('low', g.energyLock);
+  $('note').style.opacity = clamp((noteUntil - g.time) * 1.5, 0, 1);
+}
+
+/* =====================================================================================
+   SIMULATION
+   ===================================================================================== */
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? .25 : 1;
+const tmp = vec3(), side = vec3(), step = vec3();
+let score0 = 0;                  // quality of the current guidance target
+
+/* Guidance: every frame, probe a few random directions with the CPU distance field and
+   remember the deepest roomy opening that still ends on the fractal. */
+/* 1 where the fractal's detail is round, towards 0 where the formula has stretched it into
+   streaks. Measured on the full derivative of the orbit, down to detail 1/40 of the body. */
+function roundness(x, y, z) {
+  if (!form().stretches) return 1;
+  const h = 1e-5, pts = [[x, y, z], [x + h, y, z], [x, y + h, z], [x, y, z + h]].map(p => ({
+    z: [0, 1, 2].map(r => W.Z[r] + W.J[0][r] * p[0] + W.J[1][r] * p[1] + W.J[2][r] * p[2]),
+    c: [0, 1, 2].map(r => W.C[r] + W.Q[0][r] * p[0] + W.Q[1][r] * p[1] + W.Q[2][r] * p[2]) }));
+  let dr = W.dr;
+  for (let i = 0; i < 8 && dr < 40; i++) {
+    let k = 0; pts.forEach((p, j) => { const m = form().js(p.z, p.c, p.z, W.q); if (!j) k = m; });
+    dr = dr * k + (form().fixed ? 0 : W.eta); if (Math.hypot(...pts[0].z) > U.uBail.value) break;
+  }
+  const m = [1, 2, 3].map(j => pts[j].z.map((v, r) => (v - pts[0].z[r]) / h));
+  const det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[1][0] * (m[0][1] * m[2][2] - m[0][2] * m[2][1]) + m[2][0] * (m[0][1] * m[1][2] - m[0][2] * m[1][1]);
+  return clamp(Math.cbrt(Math.abs(det)) / (norm3(m) + 1e-12), .02, 1);
+}
+const AXES = [[.8, .6, 0], [-.8, -.6, 0], [-.6, .8, 0], [.6, -.8, 0], [0, 0, 1], [0, 0, -1]];
+function openness(x, y, z, beat = 0) {
+  const t = castJS(x, y, z), room = ray.room, round = t < 11 ? roundness(x * t, y * t, z * t) ** 2 * (form().stretches ? 2 : 1) : 0;
+  if (beat && 11 * round < beat) { ray.t = t; return 0; }     // cannot win: skip the expensive part
+  let s = .1;                                                // leads out into the void
+  if (t < 11) {
+    // How enclosed is the place it leads to? Look around from most of the way there.
+    let walls = 0; const k = t * .72;
+    for (const a of AXES) { const w = castJS(a[0], a[1], a[2], 3, x * k, y * k, z * k); if (w < 3) walls += 1 - w / 6; }
+    s = (t < 4.5 ? t : Math.max(.5, 4.5 - (t - 4.5) * .8)) * (.35 + room) * (.06 + (walls / 6) ** 2 * 1.6)
+      * (.55 + .45 * (x * fwd.x + y * fwd.y + z * fwd.z)) * round;
+  }
+  ray.t = t; return s;
+}
+function scout() {
+  const l = target.length() || 1;
+  score0 = openness(target.x / l, target.y / l, target.z / l); target.multiplyScalar(ray.t / l);
+  const spread = score0 < .3 ? 2.6 : score0 < 1 ? 1.4 : .75;
+  for (let i = 0; i < (form().stretches ? 20 : 7); i++) {
+    tmp.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize().multiplyScalar(spread * Math.random()).add(fwd).normalize();
+    const s = openness(tmp.x, tmp.y, tmp.z, score0 * 1.2);
+    if (s > score0 * 1.2) { score0 = s; target.copy(tmp).multiplyScalar(ray.t); }
+  }
+  // Nothing but void in view: the way to the middle of the fractal always leads back.
+  if (score0 < .2 && g.ahead > 11) { target.set(...W.C).multiplyScalar(-5 / (Math.hypot(...W.C) + 1e-9)); score0 = .5; }
+}
+
+/* The direction everything is steered by: guidance, smoothed, so that a change of mind becomes a
+   curve instead of a jerk. */
+const aim = vec3();
+function follow(dt) { tmp.copy(target).normalize(); aim.lerp(tmp, 1 - Math.exp(-2.2 * dt)); return aim; }
+
+/* Glide: as a wall comes closer, the part of a movement that points into it is turned along it.
+   This starts well before contact and keeps most of the speed, so nothing ever bounces. */
+const wall = vec3();
+function glide(v, near, strength = 1) {
+  if (near > .4) return v;
+  wall.set(...gradJS(Math.max(.012, near * .5)));
+  const into = -v.dot(wall); if (into <= 0) return v;
+  const x = clamp((.4 - near) / (.4 - BODY * 1.6), 0, 1), k = x * x * (3 - 2 * x) * strength, before = v.length();
+  v.addScaledVector(wall, into * k); const after = v.length();
+  return after > 1e-6 ? v.multiplyScalar(Math.min(before / after, 1 + .5 * k)) : v;
+}
+
+/* Breadcrumbs: places with room around them, one every quarter of a step in scale. They move
+   along with the world like the target does. Growing back out of a cave follows them. */
+function crumb() {
+  while (W.trail.length && W.trail[W.trail.length - 1].L > g.L + 1e-4) W.trail.pop();
+  const last = W.trail[W.trail.length - 1];
+  if (g.near > BODY * 3 && (!last || g.L - last.L > .25)) { W.trail.push({ p: [0, 0, 0], L: g.L }); if (W.trail.length > 600) W.trail.shift(); }
+}
+
+function crash() {
+  if (g.safe <= 0 && g.mode === 'playing') {                 // a scrape: it costs shield, not speed
+    const force = clamp(.35 + g.v * .10, .4, 1);
+    g.hull -= .12 * force; g.hit = .35 * force; g.flash = .5 * force; g.shake = .45 * force; U.uSeed.value = Math.random() * 50;
+    audio.crunch(force * .6); g.safe = 1.1;
+  }
+  g.v *= .93;
+  // Ease off the surface and shrink a little, which makes the gap grow.
+  for (let i = 0; i < 6 && g.near < BODY * 1.4; i++) { const n = gradJS(.02), a = BODY * 1.5 - g.near; advance(n[0] * a, n[1] * a, n[2] * a, .97); g.near = mapJS(0, 0, 0); }
+  if (g.near < BODY * .5) rescue();                          // wedged
+  absorb();
+}
+
+/* Explore mode: fly anywhere, stop anywhere. Scale follows the surroundings: close to a wall
+   you shrink until its detail is as large as a landscape, out in the open you grow again.
+   Nothing changes scale or shape unless you move or scroll. */
+const vel = vec3(), want = vec3();
+function explore(dt) {
+  const fast = down('ShiftLeft', 'ShiftRight'), ix = down('KeyD') - down('KeyA'), iy = down('KeyW') - down('KeyS'), iz = down('Space') - down('KeyC');
+  g.tx += (down('ArrowRight') - down('ArrowLeft')) * 1.3 * dt; g.ty += (down('ArrowDown') - down('ArrowUp')) * 1.1 * dt;
+  g.idle = Math.abs(g.tx) + Math.abs(g.ty) > .002 ? 0 : g.idle + dt;          // time since you last turned
+  const ease = 1 - Math.exp(-16 * dt), wx = g.tx * ease, wy = g.ty * ease;
+  g.tx = Math.abs(g.tx) < 1e-5 ? 0 : g.tx - wx; g.ty = Math.abs(g.ty) < 1e-5 ? 0 : g.ty - wy;
+  right.crossVectors(fwd, up).normalize();
+  fwd.addScaledVector(right, Math.tan(clamp(wx, -.5, .5))).normalize(); right.crossVectors(fwd, up).normalize(); up.crossVectors(right, fwd);
+  fwd.addScaledVector(up, -Math.tan(clamp(wy, -.5, .5))).normalize(); up.crossVectors(right, fwd).normalize();
+
+  g.near = mapJS(0, 0, 0);
+  want.set(0, 0, 0).addScaledVector(fwd, iy).addScaledVector(right, ix).addScaledVector(up, iz);
+  const push = want.length() > 0;
+  // Flying forward, you are drawn towards the deepest fold in view. It never takes over: it only
+  // helps with folds that lie roughly where you are headed, and turns you once you stop turning.
+  let help = 0;
+  if (iy > 0) {
+    scout(); follow(dt);
+    help = clamp(score0 * 1.5, 0, 1) * clamp((aim.dot(fwd) / (aim.length() + 1e-6) - .1) / .5, g.ahead > 11 ? .7 : 0, 1);      // heading into the void: always back
+    want.addScaledVector(aim, .8 * help);
+    fwd.addScaledVector(aim, (g.ahead > 11 ? 1.4 : .75) * help * clamp(g.idle - .25, 0, 1) * dt).normalize(); right.crossVectors(fwd, up).normalize(); up.crossVectors(right, fwd);
+  }
+  if (push) glide(want.normalize().multiplyScalar(1.15 * (1 + 1.5 * fast)), g.near, .85);
+  vel.lerp(want, 1 - Math.exp(-(push ? 3 : 2.4) * dt)); if (!push && vel.length() < .004) vel.set(0, 0, 0);
+  g.pace = vel.length(); g.v = g.pace; g.boost = damp(g.boost, fast && push ? .55 : 0, 4, dt); g.brake = 0; g.travel += g.pace * dt;
+
+  // Scale: from the distance to the nearest surface while moving, or from the scroll wheel.
+  // Heading in, you keep shrinking towards what lies ahead; you only grow by yourself on the way out.
+  g.ahead = castJS(fwd.x, fwd.y, fwd.z); g.reach = Math.exp(damp(Math.log(g.reach), Math.log(g.ahead), g.ahead < g.reach ? 7 : 2.5, dt));
+  const inward = iy > 0 && g.reach < 9;
+  const goalPull = g.near < .22 ? Math.min(2.2, Math.log(.22 / Math.max(g.near, 1e-4))) : g.near > .7 && !inward ? -Math.min(1, Math.log(g.near / .7)) : 0;
+  g.pull = damp(g.pull, Math.max(goalPull, inward ? clamp(.35 * Math.log(AHEAD * .8 / g.reach), 0, .6) : goalPull), 5, dt); const pull = g.pull;
+  const turn = Math.abs(g.zoom) < 1e-4 ? g.zoom : g.zoom * (1 - Math.exp(-6 * dt)); g.zoom -= turn;
+  // Pushing against a wall counts as moving: you sink into its detail instead of getting stuck.
+  let dL = (turn > 0 ? turn * clamp(1.6 - g.near, 0, 1) : turn) + Math.max(g.pace, want.length() * .8) * dt * pull * 1.6;
+  if (dL < 0) dL = Math.max(dL, Math.min(0, -.2 - g.L));
+  // Growing where there is no room for it: go back the way you came, to the last place that had some.
+  crumb(); const back = dL < 0 && g.near < .35 ? W.trail[W.trail.length - 1] : null;
+  if (back) { const gap = Math.max(g.L - back.L, 1e-6), a = clamp(Math.min(-dL, .06) / gap, 0, Math.min(1, .5 / (Math.hypot(...back.p) + 1e-6))); dL = gap > .02 ? -a * gap : Math.max(dL, -.03); vel.multiplyScalar(Math.exp(-6 * dt)); advance(back.p[0] * a, back.p[1] * a, back.p[2] * a, Math.exp(-dL)); release(); anchor(); dL = 0; }
+  else if (dL < 0 && g.near < BODY * 3) dL = 0;
+  const n = Math.max(1, Math.ceil(g.pace * dt / (BODY * .6))), h = dt / n, f = Math.exp(-dL / n), from = Math.hypot(...form().start.at) * 1.1;
+  for (let i = 0; i < n; i++) {
+    advance(vel.x * h, vel.y * h, vel.z * h, f);
+    if (Math.hypot(...W.C) > from && W.C[0] * vel.x + W.C[1] * vel.y + W.C[2] * vel.z > 0) { advance(-vel.x * h, -vel.y * h, -vel.z * h, 1); vel.set(0, 0, 0); }
+    if (dL < 0) release(); else absorb();
+    anchor();
+    g.near = mapJS(0, 0, 0);
+    if (g.near < BODY * 1.4 && !back) {                      // very close: ease off it, keeping the speed along it
+      const w = gradJS(), into = vel.x * w[0] + vel.y * w[1] + vel.z * w[2], out = (BODY * 1.4 - g.near) * .5;
+      if (into < 0) vel.addScaledVector(tmp.set(...w), -into);
+      advance(w[0] * out, w[1] * out, w[2] * out, 1);
+    }
+  }
+  if (form().stretches) relaxStretch(dL);
+  if (!(Math.hypot(...W.Z) < form().bail * .95) || !(W.dr > 0)) { rescue(); vel.set(0, 0, 0); }
+  if ((safeClock += dt) > .5 && g.near > BODY * 3) { safeClock = 0; saveState(); }
+  if (iy <= 0) { target.copy(fwd).multiplyScalar(g.ahead); aim.copy(fwd); }
+  U.uSun.value.lerp(sunGoal(side), 1 - Math.exp(-.12 * Math.min(g.pace, 1) * dt)).normalize();
+  g.lean = damp(g.lean, 0, 5, dt); g.bank = Math.abs(g.bank) < 1e-5 && !ix && !wx ? 0 : damp(g.bank, -ix * .16 - clamp(wx * 2, -.2, .2), 4, dt);
+  g.yaw = damp(g.yaw, 0, 6, dt); g.pitch = damp(g.pitch, 0, 6, dt); g.hull = Math.min(1, g.hull + dt * .05); g.energy = 1;
+}
+
+function simulate(dt) {
+  const playing = g.mode === 'playing', diff = 1 - Math.exp(-g.L / 90);
+  g.time += dt; g.safe -= dt;
+  g.hit = damp(g.hit, 0, 4.2, dt); g.flash = damp(g.flash, 0, 5, dt); g.shake = damp(g.shake, 0, 3.2, dt);
+
+  g.tumble = Math.max(0, g.tumble - dt / 1.2);
+  const free = g.free && playing;
+  g.hover = damp(g.hover, free ? 1 : 0, 4, dt);
+  U.uGuide.value = damp(U.uGuide.value, free || (g.mode === 'title' && g.orbit < 11) ? 0 : 1, 3, dt); if (U.uGuide.value < .002) U.uGuide.value = 0;
+  if (free) { if (padZoom) g.zoom = clamp(g.zoom + padZoom * 3 * dt, -1.2, 1.2); explore(dt); return; }
+  U.uSun.value.lerp(sunGoal(side), 1 - Math.exp(-.14 * dt)).normalize();
+  if (g.mode === 'title') {
+    // Title: circle the whole object first, so it is clear what you are about to fall into.
+    if (g.orbit < 11) {
+      g.orbit += dt; g.v = .35; g.travel += g.v * dt;
+      const a = .13 * dt, k = form().start.size, [x, y] = W.C, co = Math.cos(a), si = Math.sin(a);
+      advance((x * co - y * si - x) / k, (x * si + y * co - y) / k, 0, 1);
+      fwd.set(-W.C[0], -W.C[1], -W.C[2]).normalize(); up.set(...form().start.up);
+      right.crossVectors(fwd, up).normalize(); up.crossVectors(right, fwd); view.copy(fwd);
+      target.copy(fwd).multiplyScalar(castJS(fwd.x, fwd.y, fwd.z)); g.near = 1;
+      // Keep it in the middle of the space between the settings and the title.
+      const top = $('opts').getBoundingClientRect().bottom, room = Math.max(60, $('title').getBoundingClientRect().top - top);
+      const mid = clamp((top + room / 2) / innerHeight, .15, .5); g.fit = clamp(.62 * innerHeight / Math.min(room, innerWidth * .85), 1, 3); g.pitch = -Math.atan((1 - 2 * mid) * U.uTan.value);
+      return;
+    }
+    if (g.L > 40) { U.uFade.value = 0; spawn(); return; }
+  }
+
+  let ix = 0, iy = 0, goal;
+  if (playing) {
+    ix = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'); iy = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown');
+    const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
+    const boosting = down('ShiftLeft', 'ShiftRight'), braking = down('Space') && !g.energyLock && !boosting;
+    g.boost = damp(g.boost, boosting, 4, dt); g.brake = damp(g.brake, braking ? 1 : 0, 8, dt);
+    g.energy = clamp(g.energy + (braking ? -dt / 2.2 : dt / 7), 0, 1);
+    if (g.energy <= 0) g.energyLock = true; else if (g.energy > .25) g.energyLock = false;
+    g.hull = Math.min(1, g.hull + dt * .005);
+    // Terminal velocity itself keeps rising, so the fall never stops accelerating.
+    goal = (1.6 + 1.7 * diff + .002 * g.L) * (1 + .85 * g.boost) * (1 - .62 * g.brake);
+  } else { g.boost = damp(g.boost, 0, 3, dt); g.brake = 0; goal = g.mode === 'over' ? .5 : 1.2; }
+  g.v = damp(g.v, goal, g.v < goal ? .9 : 2.6, dt);
+
+  scout();
+
+  // Heading: the player turns; guidance leans gently towards the opening ahead.
+  const steer = Math.hypot(ix, iy), open = g.ahead > 11;
+  // Pointing out of the fractal? Then its pull takes over and turns you back towards it.
+  const assist = !playing ? 1.6 : open ? 2.2 : steer > .1 ? .15 : .85 - .25 * diff;
+  right.crossVectors(fwd, up).normalize();
+  fwd.addScaledVector(right, (ix * .85 + g.yaw * .5) * dt).addScaledVector(up, (iy * .85 + g.pitch * .5) * dt);
+  fwd.addScaledVector(follow(dt), assist * (score0 < .3 ? 2 : 1) * dt);
+  if (g.near < .4) { side.copy(fwd); fwd.lerp(glide(side, g.near).normalize(), 1 - Math.exp(-3 * dt)); }      // bend away before it gets tight
+  fwd.normalize();
+  up.addScaledVector(right, .10 * dt);                                        // slow corkscrew
+  right.crossVectors(fwd, up).normalize(); up.crossVectors(right, fwd);
+  const drag = Math.exp(-4 * dt);
+  g.vx = g.vx * drag + ix * 3.4 * dt; g.vy = g.vy * drag + iy * 3.4 * dt;
+
+  // Shrink rate. The body scales with the space around it, at a limited pace: falling
+  // faster than you can shrink is what makes walls dangerous.
+  g.ahead = castJS(fwd.x, fwd.y, fwd.z);
+  g.near = mapJS(0, 0, 0);
+  // It never grows back, so the fall only ever goes deeper; long gaps are crossed faster.
+  g.reach = Math.exp(damp(Math.log(g.reach), Math.log(g.ahead), g.ahead < g.reach ? 7 : 2.5, dt));       // without jumps when an edge passes by
+  const speed = g.v * clamp(Math.min(g.reach, target.length() * 1.5) / AHEAD, 1, 4);
+  const rate = clamp(g.v * .27 + 1.1 * Math.max(0, Math.log(AHEAD / g.reach)), 0, 1.25) + clamp((.30 - g.near) * 3, 0, .7);
+  // Out in the open with nothing ahead: hold the scale until guidance finds the fractal again.
+  const adrift = g.ahead > 11, L0 = g.L;
+  lost = adrift ? lost + dt : 0;
+  const n = Math.max(1, Math.ceil(speed * dt / (BODY * .6))), h = dt / n;
+  for (let i = 0; i < n; i++) {
+    const a = speed * h, f = Math.exp(-(adrift ? 0 : rate) * h);
+    glide(step.copy(fwd).multiplyScalar(a).addScaledVector(right, g.vx * h).addScaledVector(up, g.vy * h), g.near);
+    advance(step.x, step.y, step.z, f);
+    absorb(); anchor();
+    g.near = mapJS(0, 0, 0);
+    if (g.near < BODY) { crash(); break; }
+  }
+  if (form().stretches) relaxStretch(g.L - L0);
+  g.travel += speed * dt;
+  if (lost > 2.5 || !(Math.hypot(...W.Z) < U.uBail.value * .7) || !(W.dr > 0)) rescue();
+  crumb();
+  if ((safeClock += dt) > .3 && g.near > BODY * 3 && score0 > .5 && !adrift) { safeClock = 0; saveState(); }
+
+  if (playing) {
+    const graze = g.safe <= 0 && g.near < .13 ? 1 : 0;            // skimming the walls pays
+    g.mult = damp(g.mult, 1 + 1.5 * g.boost + graze, 5, dt);
+    g.score += Math.max(0, g.L - L0) * 100 * g.mult;                // only depth counts
+    const dec = Math.floor(log10Depth());
+    if (dec > g.decade) { g.decade = dec; audio.chime(dec); if (g.time > noteUntil) note('Zoom ×10' + power(dec - 1)); }
+    if (g.hull <= 0) die();
+  }
+  g.lean = damp(g.lean, iy, 5, dt);
+  g.bank = damp(g.bank, -(ix + g.yaw * .8) * .38, 4, dt);
+  if (!dragging) { const r = document.pointerLockElement ? .5 : 1.6; g.yaw = damp(g.yaw, 0, r, dt); g.pitch = damp(g.pitch, 0, r, dt); }
+}
+
+/* The person: joints of a skydiver in body axes (x right, y head, z falling direction),
+   blended between a relaxed spread, a head-first tuck (boost) and a wide flare (brake). */
+const POSE = {
+  //          pelvis           chest            head            elbow            hand             knee             foot
+  spread: [[0, -.12, 0], [0, .17, .02], [0, .37, .04], [.33, .17, -.04], [.54, .31, -.14], [.17, -.40, .02], [.27, -.60, -.20]],
+  tuck:   [[0, -.12, 0], [0, .17, 0], [0, .37, .02], [.21, .02, -.05], [.17, -.19, -.05], [.07, -.45, 0], [.06, -.76, -.03]],
+  flare:  [[0, -.12, .05], [0, .17, .03], [0, .36, 0], [.36, .28, -.10], [.62, .40, -.22], [.27, -.38, -.03], [.42, -.58, -.24]],
+};
+const REST_POSE = [[0, -.12, 0], [0, .17, 0], [0, .37, .03], [.23, -.03, -.05], [.27, -.23, .07], [.10, -.42, .07], [.11, -.71, -.05]];     // hovering
+const HEIGHT = .12;              // body units per pose unit
+function posePerson() {
+  const t = g.time, b = g.boost, k = g.brake, calmly = g.hover * Math.exp(-g.pace * 1.6), bob = g.hover * .09 * Math.sin(t * 1.9);
+  const j = POSE.spread.map((p, i) => p.map((v, c) => v + (POSE.tuck[i][c] - v) * b + (POSE.flare[i][c] - v) * k).map((v, c) => v + (REST_POSE[i][c] - v) * calmly));
+  // Orientation: bank into turns, dive head first when boosting, tumble after an impact.
+  const roll = -g.bank * 1.7 + .06 * Math.sin(t * 1.3), pitch = b * 1.05 + g.lean * -.45 + .07 * Math.sin(t * 1.7) + g.tumble * g.tumble * 12.57 + g.hover * Math.min(g.pace, 1.2) * .45;
+  const cr = Math.cos(roll), sr = Math.sin(roll), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  let n = 0;
+  const put = (p, r) => {
+    const y1 = p[1] * cp - p[2] * sp, z1 = p[1] * sp + p[2] * cp, x2 = (p[0] * cr + y1 * sr) * HEIGHT, y2 = (-p[0] * sr + y1 * cr + bob) * HEIGHT, z2 = z1 * HEIGHT;
+    U.uBones.value[n++].set(right.x * x2 + up.x * y2 + fwd.x * z2, right.y * x2 + up.y * y2 + fwd.y * z2, right.z * x2 + up.z * y2 + fwd.z * z2, r * HEIGHT);
+  };
+  const flap = (i, s) => .035 * Math.sin(t * 17 + i * 2.1 + s) * (.5 + .25 * g.v) * (1 - .8 * calmly);
+  put(j[0], .095); put(j[1], .125);                                    // 0 torso
+  put(j[2], .098); put(j[2], .098);                                    // 1 helmet
+  for (const s of [-1, 1]) { put([s * .13, j[1][1] + .03, j[1][2]], .055); put([s * j[3][0], j[3][1] + flap(0, s) * .4, j[3][2]], .046); }      // 2-3 upper arms
+  for (const s of [-1, 1]) { put([s * j[3][0], j[3][1] + flap(0, s) * .4, j[3][2]], .046); put([s * j[4][0], j[4][1] + flap(1, s), j[4][2]], .036); }  // 4-5 forearms
+  for (const s of [-1, 1]) { put([s * .065, j[0][1] - .03, j[0][2]], .075); put([s * j[5][0], j[5][1], j[5][2]], .056); }                        // 6-7 thighs
+  for (const s of [-1, 1]) { put([s * j[5][0], j[5][1], j[5][2]], .054); put([s * j[6][0], j[6][1] + flap(2, s) * .6, j[6][2]], .040); }          // 8-9 shins
+  const scarf = i => [.09 * i * Math.sin(t * 7 - i * 1.1) + .05 * i, .27 + .09 * i + .05 * i * Math.sin(t * 9 - i * 1.4), -.06 - .13 * i];
+  for (let i = 0; i < 3; i++) { put(scarf(i), .034 - .006 * i); put(scarf(i + 1), .028 - .006 * i); }                                            // 10-12 scarf
+}
+
+let camDist = .85, lift = 0;
+function placeCamera(dt) {
+  const t = g.time, sh = g.shake * g.shake * calm, buzz = g.boost * .0022 * calm;
+  const roll = g.bank * .5 + sh * .10 * Math.sin(t * 47) + .012 * Math.sin(t * .9) * (1 - g.hover);      // banking, shake, sway
+  const yaw = g.yaw + sh * .04 * Math.sin(t * 61) + buzz * Math.sin(t * 83);
+  const pit = g.pitch + sh * .04 * Math.sin(t * 53 + 1) + buzz * Math.sin(t * 71);
+  right.crossVectors(fwd, up).normalize();
+  posePerson();
+  // Chase camera: trails behind the fall with a little lag; looking around orbits the person.
+  view.lerp(fwd, 1 - Math.exp(-(4 + 8 * g.hover) * dt)).normalize();
+  const f = tmp.copy(view).addScaledVector(right, Math.tan(yaw)).addScaledVector(up, Math.tan(pit)).normalize();
+  const u = side.copy(up).multiplyScalar(Math.cos(roll)).addScaledVector(right, -Math.sin(roll));
+  const rx = f.y * u.z - f.z * u.y, ry = f.z * u.x - f.x * u.z, rz = f.x * u.y - f.y * u.x, l = Math.hypot(rx, ry, rz);
+  const r = [rx / l, ry / l, rz / l];
+  u.set(r[1] * f.z - r[2] * f.y, r[2] * f.x - r[0] * f.z, r[0] * f.y - r[1] * f.x);
+  U.uCam.value.set(r[0], u.x, f.x, r[1], u.y, f.y, r[2], u.z, f.z);
+  const back = U.uPos.value.set(-f.x, -f.y, -f.z).addScaledVector(u, lift = damp(lift, g.mode === 'title' && g.orbit < 11 ? -.02 : .17, 2, dt)).normalize();
+  const room = Math.min(.85 + .15 * g.boost, castJS(back.x, back.y, back.z, 1.4) * .85 - .02);      // stay out of the walls
+  camDist = Math.max(.14, room < camDist ? Math.max(room, damp(camDist, room, 14, dt)) : damp(camDist, room, 1.5, dt));
+  if (camDist > room) camDist = Math.max(.14, room);
+  back.multiplyScalar(camDist);
+  U.uTan.value = Math.tan((78 + 20 * g.boost * (calm < 1 ? .4 : 1) - 6 * g.brake) * Math.PI / 360) * (innerWidth < innerHeight ? 1.35 : 1) * (g.mode === 'title' && g.orbit < 11 ? g.fit : 1);
+  // Is the person in the sun? One ray on the CPU, softened over time.
+  const sun = U.uSun.value; U.uKey.value = damp(U.uKey.value, .25 + .75 * clamp(castJS(sun.x, sun.y, sun.z, 3) / 3, 0, 1), 6, dt);
+  // The beacon hangs just in front of the opening and glides when guidance changes its mind.
+  const b = U.uBeacon.value, k = 1 - Math.exp(-3 * dt);
+  b.sub(U.uShift.value).applyMatrix3(inverse.copy(U.uWarp.value).invert());
+  if (!(b.length() < 12)) b.copy(target);                      // after a respawn or a long pause
+  b.x += (target.x * .86 - b.x) * k; b.y += (target.y * .86 - b.y) * k; b.z += (target.z * .86 - b.z) * k;
+}
+
+/* =====================================================================================
+   FRAME LOOP
+   ===================================================================================== */
+const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+let last = performance.now(), frame = 0;
+
+/* Governor. While frames arrive on time it gives the marcher more pixels, step by step; when they
+   start to slip it takes some back and remembers for a while where that happened. Only when the
+   marcher is down to its minimum does the picture itself get smaller. It goes by the pace of the
+   frames, not by GPU timers: a GPU with little to do slows its clock and then looks busy. */
+let load = 0, loads = 0, holdUntil = 0, ceiling = 9, ceilingUntil = 0;
+function govern(now, raw) {
+  if (!opt.adaptive || document.hidden || raw > .1 || now < ignoreUntil || still) { load = loads = 0; return; }
+  load += raw * 1000; if (++loads < 40) return;
+  const ms = load / loads, out = U.uOut.value, floor = out.x * out.y / DENSITY / (QUALITY[opt.quality].budget * 1e6); load = loads = 0;
+  if (now > ceilingUntil) ceiling = 9;
+  if (ms > 18.6) {
+    ceiling = governor; ceilingUntil = now + 30000; holdUntil = now + 2000;
+    if (governor > floor * 1.02) governor = Math.max(floor, governor * clamp(16 / ms, .6, .9));
+    else if (outScale > .5) outScale *= .87; else return;
+    resize();
+  } else if (ms < 17.4 && now > holdUntil) {
+    if (outScale < 1 && governor > floor * 1.3) { outScale = Math.min(1, outScale / .87); holdUntil = now + 10000; }
+    else if (governor < 2 && governor * 1.12 < ceiling) { governor = Math.min(2, Math.max(governor, floor) * 1.12); holdUntil = now + 900; }
+    else return;
+    resize();
+  }
+}
+/* If the browser takes the graphics context away, start the picture afresh once it is back. */
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); });
+canvas.addEventListener('webglcontextrestored', () => { U.uReset.value = 1; ignoreUntil = performance.now() + 2000; resize(); });
+
+const REST = 240;                // after this many frames without movement the image is finished
+let sunSeen = 0;
+function render() {
+  syncWorld();
+  const w = U.uWarp.value.elements, m = U.uShift.value, a = U.uCam.value.elements, b = U.uPrevCam.value.elements, sun = U.uSun.value;
+  let moved = Math.abs(m.x) + Math.abs(m.y) + Math.abs(m.z) + U.uPos.value.distanceTo(U.uPrevPos.value) + Math.abs(U.uTan.value - U.uPrevTan.value) + Math.abs(sun.x + sun.y * 2 - sunSeen);
+  for (let i = 0; i < 9; i++) moved += Math.abs(w[i] - (i % 4 ? 0 : 1)) + Math.abs(a[i] - b[i]);
+  still = U.uReset.value > .5 || !(moved < 4e-5) ? 0 : still + 1; sunSeen = sun.x + sun.y * 2;
+  U.uStill.value = still > 0 ? 1 : 0;
+  U.uTime.value = g.time % 1000; U.uFrame.value = frame % 64;
+  const j = (still ? still : frame % 32) + 1;
+  U.uJit.value.set(halton(j, 2) - .5, halton(j, 3) - .5);
+  U.uBoost.value = g.boost * calm; U.uHit.value = g.hit; U.uFlash.value = g.flash * (calm < 1 ? .35 : .9);
+  U.uTravel.value = (g.travel / 4) % 2048; U.uSpeed.value = g.v;
+  U.uDamage.value = g.mode === 'title' ? 0 : clamp(1 - g.hull / .5, 0, 1);
+
+  if (gl.isContextLost()) return;
+  if (still < REST) {
+    coneMats.forEach((m, i) => { U.uPre.value = i ? preRTs[i - 1].texture : null; pass(m, preRTs[i]); });
+    U.uPre.value = preRTs[1].texture;
+    pass(marchMat, curRT);
+    U.uCur.value = curRT.texture; U.uHist.value = hist[flip].texture;
+    flip ^= 1; pass(taaMat, hist[flip]);
+  }
+  if (still < REST) { U.uCur.value = curRT.texture; pass(bloomMat, bloomRT); }
+  U.uSharp.value += ((still ? .7 : .35) - U.uSharp.value) * .12;
+  U.uTex.value = hist[flip].texture; U.uBloom.value = bloomRT.texture; pass(postMat, null);
+
+  U.uPrevCam.value.copy(U.uCam.value); U.uPrevPos.value.copy(U.uPos.value); U.uPrevTan.value = U.uTan.value;
+  U.uShift.value.set(0, 0, 0); U.uWarp.value.identity(); U.uReset.value = 0; frame++;
+}
+
+function tick(now) {
+  requestAnimationFrame(tick);
+  const raw = (now - last) / 1000, dt = Math.min(raw, .05); last = now;
+  if (raw <= 0) return;
+  govern(now, raw);
+
+  if (g.mode !== 'paused') simulate(dt);
+  placeCamera(dt);
+  U.uVisor.value = damp(U.uVisor.value, opt.visor ? 1 : 0, 6, dt);
+  U.uFade.value = damp(U.uFade.value, 1, 1.6, dt);
+  audio.update(g.mode === 'playing');
+  if (g.mode === 'playing') paintHUD();
+  render();
+}
+/* Console API: add structures, inspect state, compare the GPU and CPU distance fields. */
+window.EVENT_HORIZON = {
+  state: g, world: W, enterWorld, setFree, held, vel, advance, absorb, release, map: mapJS, simulate, render, cast: castJS, ray, target, get score() { return score0; }, heading: fwd, right, up, options: opt, structures: STRUCTURES, uniforms: U,
+  get resolution() { return [U.uRes.value.x, U.uRes.value.y, governor, outScale]; },
+  registerStructure(s) {
+    STRUCTURES.push(s); opt.form = STRUCTURES.length - 1; compileForm(); spawn(); paintOptions(); return opt.form;
+  },
+  /* points: [[x, y, z], ...] -> [{ gpu, cpu }, ...] for the current frame's geometry */
+  probe(points) {
+    syncWorld();
+    const w = points.length, tex = new THREE.DataTexture(new Float32Array(points.flatMap(p => [...p, 0])), w, 1, THREE.RGBAFormat, THREE.FloatType);
+    tex.needsUpdate = true; U.uCur.value = tex;
+    const rt = new THREE.WebGLRenderTarget(w, 1, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    const mat = material('precision highp float; precision highp int; out vec4 o; uniform sampler2D uCur;\n' + sceneGLSL()
+      + 'void main() { o = vec4(map(texelFetch(uCur, ivec2(gl_FragCoord.xy), 0).xyz, 0.0002)); }');
+    pass(mat, rt);
+    const out = new Float32Array(w * 4); renderer.readRenderTargetPixels(rt, 0, 0, w, 1, out);
+    rt.dispose(); mat.dispose(); tex.dispose();
+    return points.map((p, i) => ({ gpu: out[i * 4], cpu: mapJS(...p, .0002) }));
+  },
+};
+
+applyLook(); paintOptions(); resize(); compileForm(); spawn(); home();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
