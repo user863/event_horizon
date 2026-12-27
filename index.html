@@ -215,6 +215,12 @@ const AHEAD = 3.2;              // the body shrinks to keep the ground about thi
      glslDE : distance expression from  r = |z|  and dr
      js     : (z, c, out, q) => |F'(z)|,  writes F(z) + c into out
      jsDE   : (r, dr) => distance
+     crease, creaseJS : optional; where a level shows its own colour (0..1), else near the middle
+     fine  : optional; |J| below which an iteration is absorbed in any case (default FINE)
+     careful : optional; below 1 for distances that can be too long: how much of them the prepass trusts
+     worth : optional; 0..1, how much there is to see around an orbit point, for the steering
+     init, map : optional; for formulas that stretch space unevenly: GLSL run before the first
+              iteration, and a complete JS distance function that replaces js + jsDE
      stride : optional, how far below the true distance the estimate stays (1 = exact)
      shadow : false for caves, where a single sun would only add specks: occlusion does it all
      level  : optional, log |z| at which z^n + c counts as outside; must be high enough for z^n to outweigh c
@@ -229,6 +235,33 @@ const cubeJS = z => { const x = Math.abs(z[0]) - 1, y = Math.abs(z[1]) - 1, w = 
 const aux = { sum: 0, dr: 1 };      // JS twin of aux in map(): for formulas that need one more running sum
 /* Rainbow: the colour of the first fold, the second, the third ... then from the start again. */
 const HUES = [[.80, .02, .03], [.85, .22, .01], [.80, .58, .02], [.05, .46, .06], [.01, .42, .52], [.03, .08, .70], [.52, .02, .55]];
+/* ---- Numbers and steps shared by the two newest worlds ---- */
+const PHI = (1 + Math.sqrt(5)) / 2, LACE = [0.6423,0.0637,-2.0629], FIVE = [.525731112, 0, .850650808], THREEFOLD = [0, .356822090, .934172359];
+/* Fitted edges of the butterfly's band groups: u = sqrt(1 - 2 field) to the power 0..3, times strength to the power 0..2. */
+const CORE = [[-0.61537,4.56006,-3.41629,-3.53189,-18.31147,17.12241,9.95756,29.87808,-31.07332,-4.97822,-20.54213,20.18689],[7.2393,-7.47958,2.21139,2.21519,-4.68779,5.61545,-41.82514,86.58744,-52.28136,48.98354,-97.08124,54.68514],[-0.84988,-1.50096,1.37645,-14.90643,29.00145,-17.04928,38.83958,-94.56071,56.03191,-42.46299,91.41579,-52.15071]];
+const glCore = i => 'mat4x3(' + CORE[i].map(v => v.toFixed(5)).join(', ') + ')';
+const polyJS = (K, u, l) => { let v = 0, du = 0, dl = 0; for (let i = 0; i < 4; i++) { const [a, b, c] = K.slice(i * 3), q = a + l * (b + l * c); v += q * u ** i; if (i) du += i * q * u ** (i - 1); dl += (b + 2 * l * c) * u ** i; } return [v, du, dl]; };
+const inField = x => Math.min(.4985, Math.max(.004, Math.abs(x)));
+const fieldJS = d => { const m = Math.sqrt(Math.max(d, 0) / 1.5), l = Math.exp(-m); return [l, d > 0 ? -l / (3 * Math.max(m, .02)) : 0]; };
+const topEdge = (a, d) => { const u = Math.sqrt(1 - 2 * a), [l, ld] = fieldJS(d), e = polyJS(CORE[2], u, l); return [2 + 2 * l + (1 - u) * l * e[0], l * ((1 - u) * e[1] - e[0]) * (-1 / u), ld * (2 + (1 - u) * (e[0] + l * e[2]))]; };
+function gplotEdge(z) {                  // how far up between the edges, and its slopes in the three axes
+  const t = z[0] / 7 + .5, w = t - Math.round(t), e = topEdge(inField(w), z[1]), y = Math.abs(z[2]) / e[0];
+  return { y, g: [-y * e[1] * Math.sign(w) / 7 / e[0], -y * e[2] / e[0], Math.sign(z[2]) / e[0]] };
+}
+function gplotStep(z) {                  // one level down: new state z, its Jacobian J by rows, height y in the new cell and its slopes g
+  const t = z[0] / 7 + .5, w0 = t - Math.round(t), sa = Math.sign(w0) / 7, a = inField(w0), u = Math.sqrt(1 - 2 * a), ua = -1 / u, [l, ld] = fieldJS(z[1]);
+  const e = topEdge(a, z[1]), m = polyJS(CORE[0], u, l), w = polyJS(CORE[1], u, l), y = Math.abs(z[2]) / e[0], gy = [-y * e[1] / e[0], -y * e[2] / e[0], Math.sign(z[2]) / e[0]];
+  const mid = [u * (1 + (1 - u) * m[0]), ua * (1 + (1 - 2 * u) * m[0] + u * (1 - u) * m[1]), ld * u * (1 - u) * m[2]], v = u * (1 - u), W0 = Math.max(w[0], .05), on = w[0] >= .05 ? 1 : 0, dc = clamp(z[1] / 2.2, 0, 1), shut = 1 - dc ** 6;
+  const gap = [v * l * W0, ua * l * ((1 - 2 * u) * W0 + v * w[1] * on), ld * v * (W0 + l * w[2] * on)].map(x => x / 2 * shut); gap[2] -= 3 * v * l * W0 * dc ** 5 / 2.2;
+  let h = [1, 0, 0].map((x, i) => (x - mid[i] - gap[i]) / 2), c = mid.map((x, i) => x - gap[i]);
+  if (h[0] < .01 * a) h = [.01 * a, .01, 0]; if (c[0] < .004) c = [.004, 0, 0];
+  let y1, g, k, kk, t1, tt; const side = y > .5 * (c[0] + 1) - h[0];
+  if (side) { const q = (y - 1) / h[0]; y1 = q + 1; g = [gy[0] - q * h[1], gy[1] - q * h[2], gy[2]].map(x => x / h[0]); k = 1 / a; kk = -k * k; t1 = k; tt = kk; }
+  else { y1 = y / c[0]; g = [gy[0] - y1 * c[1], gy[1] - y1 * c[2], gy[2]].map(x => x / c[0]); k = 1 / (1 - 2 * a); kk = 2 * k * k; t1 = a * k; tt = k * k; }
+  g[0] *= sa;
+  const w1 = t1 - Math.round(t1), d0 = z[1] * k * k, near = 4.4 * Math.round(d0 / 4.4), d1 = Math.abs(d0 - near), sd = d0 > near ? 1 : -1, e1 = topEdge(inField(w1), d1), gx = Math.sign(w1) * tt * sa, gd = [sd * z[1] * 2 * k * kk * sa, sd * k * k];
+  return { side, z: [7 * (Math.abs(w1) - .5), d1, y1 * e1[0]], y: y1, g, k: k * k, J: [[7 * gx, 0, 0], [gd[0], gd[1], 0], [e1[0] * g[0] + y1 * (e1[1] * gx + e1[2] * gd[0]), e1[0] * g[1] + y1 * e1[2] * gd[1], e1[0] * g[2]]] };
+}
 const STRUCTURES = [
   { // Mandelbox: fold space at the faces of a cube, invert it in a sphere, scale, repeat.
     // Every step is conformal (keeps angles), so edges stay crisp at any depth.
@@ -383,6 +416,111 @@ float unbend(float b, float dr, float aux) { return b > 0.0 ? 1.0 / (dr / b + 0.
       const d = (a, b, e) => (x - a) ** 2 + (y - b) ** 2 + (w - e) ** 2;
       const b = Math.sqrt(Math.min(d(1, 1, 1), d(1, -1, -1), d(-1, 1, -1), d(-1, -1, 1))) - 1.41421 * W.q[0];
       return Math.max(b < 0 ? 1 / (dr / -b + .5 * aux.sum) : -b / dr, (Math.hypot(...c) - W.q[1]) / Math.max(eta, 1e-300));
+    },
+  },
+  { // Golden lace: designed for this game. The Mandelbox folds space with the mirrors of a
+    // cube; this one uses the fifteen mirrors of an icosahedron, whose fivefold symmetry can never
+    // fill space with a repeating pattern. The enlargement and the sphere fold are powers of the
+    // golden ratio, by which Penrose tilings grow too, and a small twist keeps the levels from lining up.
+    // Mirrors, spheres, turns and scaling all keep angles, so the lace stays crisp at any depth.
+    name: 'GOLDEN LACE', about: 'Fivefold mirrors and the golden ratio, spun into lace', bail: 40, span: 1.2, fixed: true, smooth: 6, look: 'CORAL',
+    param: () => [PHI ** 2, PHI ** -4, 0, 0], start: { at: [2.4, -4.4, 3.0], size: 1.55, up: [0, 0, 1] },
+    lib: `
+const vec3 MIRROR = vec3(-0.5, -0.809016994, 0.309016994), FIVE = vec3(0.525731112, 0.0, 0.850650808), THREE = vec3(0.0, 0.356822090, 0.934172359);
+vec3 chamber(vec3 p) {                   // into the one of 120 equal wedges between the mirrors
+  for (int i = 0; i < 5; i++) { p.xy = abs(p.xy); p -= 2.0 * min(0.0, dot(p, MIRROR)) * MIRROR; }
+  p.xy = abs(p.xy); return p;
+}`,
+    glsl: `
+    z = chamber(z);
+    z -= 2.0 * max(0.0, dot(z, FIVE) - 1.0) * FIVE;                         // the faces of a dodecahedron,
+    z -= 2.0 * max(0.0, dot(z, THREE) - 1.0) * THREE;                       // of an icosahedron
+    z.z -= 2.0 * max(0.0, z.z - 1.0);                                       // and of a cube
+    float r2 = dot(z, z), k = uParam.x * (r2 < uParam.y ? 1.0 / uParam.y : r2 < 1.0 ? 1.0 / r2 : 1.0);
+    z = k * (0.921060994 * z + 0.389418342 * cross(FIVE, z) + 0.078939006 * dot(FIVE, z) * FIVE) + vec3(0.6423, 0.0637, -2.0629);      // twist by 0.4
+    dr = dr * k;`,
+    glslDE: 'max((length(zo) - 2.6) / was, (r - 2.6 * (1.0 + 1.2 * fx)) / dr)',
+    js(z, c, out, q) {
+      let [x, y, w] = z, t;
+      for (let i = 0; i < 5; i++) { x = Math.abs(x); y = Math.abs(y); t = 2 * Math.min(0, -.5 * x - PHI / 2 * y + w / PHI / 2); x += t * .5; y += t * PHI / 2; w -= t / PHI / 2; }
+      x = Math.abs(x); y = Math.abs(y); const [fx, , fz] = FIVE, [, hy, hz] = THREEFOLD;
+      t = 2 * Math.max(0, x * fx + w * fz - 1); x -= t * fx; w -= t * fz;
+      t = 2 * Math.max(0, y * hy + w * hz - 1); y -= t * hy; w -= t * hz;
+      if (w > 1) w = 2 - w;
+      const r2 = x * x + y * y + w * w, k = q[0] * (r2 < q[1] ? 1 / q[1] : r2 < 1 ? 1 / r2 : 1), co = Math.cos(.4), si = Math.sin(.4), d = (1 - co) * (x * fx + w * fz);
+      out[0] = k * (co * x - si * fz * y + d * fx) + LACE[0]; out[1] = k * (co * y + si * (fz * x - fx * w)) + LACE[1]; out[2] = k * (co * w + si * fx * y + d * fz) + LACE[2];
+      return k;
+    },
+    jsDE: (r, dr) => (r - 2.6) / dr,
+  },
+  { // Gplot: Hofstadter's butterfly from "Goedel, Escher, Bach", the energies an electron may have in a
+    // crystal (up) against the magnetic field through it (across). The third axis is real physics as
+    // well: the strength of the crystal's potential, critical at the front face, fading towards the
+    // back. The forbidden gaps are widest at the front and close with depth, so they become canyons.
+    //   Recursion after Hofstadter (1976): at field a the bands fall into three groups. The outer two
+    // are copies of the whole at field 1/a, the middle one at a / (1 - 2a). The edges of the groups
+    // (CORE) are fitted to computed spectra. Depth is counted so that all three axes scale alike. The front
+    // face is the graph itself; behind it, the strength swings back and forth on every finer level, so
+    // that the walls of the canyons are carved as richly as the face.
+    name: 'GPLOT', about: 'Hofstadter\'s butterfly, its gaps carved into canyons', bail: 40, span: 3, fixed: true, smooth: 4, look: 'GLACIER', shadow: true,
+    param: () => [0, 0, 0, 0], start: { at: [2.2, -9.2, 1.8], size: 2.7, up: [0, 0, 1], aim: [-1.4, 0, .45] },
+    lib: `
+const mat4x3 CORE_M = ${glCore(0)}, CORE_W = ${glCore(1)}, CORE_E = ${glCore(2)};
+vec3 poly(mat4x3 K, float u, float l) {  // value, d/du, d/dl
+  vec4 q = vec3(1.0, l, l * l) * K; return vec3(dot(q, vec4(1.0, u, u * u, u * u * u)), dot(q, vec4(0.0, 1.0, 2.0 * u, 3.0 * u * u)), dot(vec3(0.0, 1.0, 2.0 * l) * K, vec4(1.0, u, u * u, u * u * u)));
+}
+vec3 field(float d) { float m = sqrt(max(d, 0.0) / 1.5), l = exp(-m); return vec3(l, d > 0.0 ? -l / (3.0 * max(m, 0.02)) : 0.0, m); }      // strength, its slope in depth
+vec3 topEdge(float a, float d) {         // highest energy at field a and depth d; slopes in a and d
+  float u = sqrt(1.0 - 2.0 * a); vec3 f = field(d), e = poly(CORE_E, u, f.x);
+  return vec3(2.0 + 2.0 * f.x + (1.0 - u) * f.x * e.x, f.x * ((1.0 - u) * e.y - e.x) * (-1.0 / u), f.y * (2.0 + (1.0 - u) * (e.x + f.x * e.z)));
+}
+float inField(float x) { return clamp(abs(x), 0.004, 0.4985); }
+float gplotGroup(vec3 z) {               // 1 in the middle group of bands, 0.5 in the outer two
+  float t = z.x / 7.0 + 0.5, a = inField(t - round(t)), u = sqrt(1.0 - 2.0 * a), l = field(z.y).x, v = u * (1.0 - u), q = clamp(z.y / 2.2, 0.0, 1.0); q = q * q * q;
+  float mid = u + v * poly(CORE_M, u, l).x, gap = 0.5 * (1.0 - q * q) * v * l * max(poly(CORE_W, u, l).x, 0.05);
+  float h = max(0.5 * (1.0 - mid - gap), 0.01 * a), c = max(mid - gap, 0.004);
+  return abs(z.z) / topEdge(a, z.y).x > 0.5 * (c + 1.0) - h ? 0.5 : 1.0;
+}`,
+    init: `
+  mat3 M = uJ[s]; float hv, hvo;
+  { float t = z.x / 7.0 + 0.5, w = t - round(t); vec3 e = topEdge(inField(w), z.y); float y = abs(z.z) / e.x;
+    dr = length(vec3(-y * e.y * sign(w) / 7.0, -y * e.z, sign(z.z)) / e.x * M); hv = (y - 1.0) / dr; hvo = hv; was = dr; }`,
+    glsl: `
+    {
+      float t = z.x / 7.0 + 0.5, w0 = t - round(t), sa = sign(w0) / 7.0, a = inField(w0), u = sqrt(1.0 - 2.0 * a), ua = -1.0 / u;
+      vec3 f = field(z.y), e = topEdge(a, z.y), m = poly(CORE_M, u, f.x), w = poly(CORE_W, u, f.x);
+      float y = abs(z.z) / e.x; vec3 gy = vec3(-y * e.y, -y * e.z, sign(z.z)) / e.x;                  // slopes in field, depth, energy
+      vec3 mid = vec3(u * (1.0 + (1.0 - u) * m.x), ua * (1.0 + (1.0 - 2.0 * u) * m.x + u * (1.0 - u) * m.y), f.y * u * (1.0 - u) * m.z);
+      float v = u * (1.0 - u), W0 = max(w.x, 0.05), on = step(0.05, w.x);
+      float dc = clamp(z.y / 2.2, 0.0, 1.0), sh5 = dc * dc * dc * dc * dc, shut = 1.0 - sh5 * dc;                                  // canyons close at the back
+      vec3 gap = 0.5 * shut * vec3(v * f.x * W0, ua * f.x * ((1.0 - 2.0 * u) * W0 + v * w.y * on), f.y * v * (W0 + f.x * w.z * on));
+      gap.z -= 0.5 * v * f.x * W0 * 6.0 * sh5 / 2.2;
+      vec3 h = 0.5 * (vec3(1.0, 0.0, 0.0) - mid - gap), cc = mid - gap;
+      if (h.x < 0.01 * a) h = vec3(0.01 * a, 0.01, 0.0);
+      if (cc.x < 0.004) cc = vec3(0.004, 0.0, 0.0);
+      float y1, k, kk, t1, tt; vec3 g1;
+      if (y > 0.5 * (cc.x + 1.0) - h.x) { y1 = (y - 1.0) / h.x + 1.0; g1 = (gy - (y - 1.0) / h.x * vec3(h.yz, 0.0)) / h.x; k = 1.0 / a; kk = -k * k; t1 = k; tt = kk; }
+      else { y1 = y / cc.x; g1 = (gy - y1 * vec3(cc.yz, 0.0)) / cc.x; k = 1.0 / (1.0 - 2.0 * a); kk = 2.0 * k * k; t1 = a * k; tt = k * k; }
+      g1.x *= sa;
+      hvo = max(hvo, hv); vec3 row = g1 * M; dr = length(row); hv = (abs(y1) - 1.0) / dr;
+      float w1 = t1 - round(t1), a1 = inField(w1), d0 = z.y * k * k, d1 = abs(d0 - 4.4 * round(d0 / 4.4)), sd = d0 > 4.4 * round(d0 / 4.4) ? 1.0 : -1.0; vec3 e1 = topEdge(a1, d1);
+      vec3 gx = vec3(sign(w1) * tt * sa, 0.0, 0.0), gd = sd * vec3(z.y * 2.0 * k * kk * sa, k * k, 0.0);
+      vec3 ge = e1.x * g1 + y1 * (e1.y * gx + e1.z * gd);
+      M = transpose(mat3(7.0 * gx * M, gd * M, ge * M));
+      z = vec3(7.0 * (abs(w1) - 0.5), d1, y1 * e1.x);
+    }`,
+    glslDE: 'max(max(hvo, hv - fx * 1.0 / dr), max(max(-c.y, c.y - 2.6), abs(c.x) - 3.4) / max(eta, 1e-30))',
+    careful: .35, fine: 6e-4, crease: 'gplotGroup(z)', creaseJS: z => gplotStep(z).side ? .5 : 1,
+    worth: z => { const t = z[0] / 7 + .5, a = Math.abs(t - Math.round(t)); return clamp(Math.min(a / .08, (.5 - a) / .05), .02, 1); },      // next to a simple fraction there are only parallel gaps
+    js(z, c, out) { const s = gplotStep(z); out[0] = s.z[0]; out[1] = s.z[1]; out[2] = s.z[2]; return s.k; },
+    jsDE: (r, dr) => r / dr,
+    map(p, W, bail, iters, eps) {
+      const at = (V, M) => [0, 1, 2].map(r => V[r] + M[0][r] * p[0] + M[1][r] * p[1] + M[2][r] * p[2]), c = at(W.C, W.Q); let z = at(W.Z, W.J);
+      let rows = [0, 1, 2].map(r => [W.J[0][r], W.J[1][r], W.J[2][r]]); const times = (g, R) => [0, 1, 2].map(i => g[0] * R[0][i] + g[1] * R[1][i] + g[2] * R[2][i]);
+      let best = Math.max(-c[1], c[1] - 2.6, Math.abs(c[0]) - 3.4) / W.eta; const hull = (y, l) => { best = Math.max(best, (Math.abs(y) - 1) / l); return l; };
+      const first = gplotEdge(z), slope = g => Math.hypot(...times(g, rows)) || 1e-30; let dr = hull(first.y, slope(first.g));
+      for (let i = 0; i < iters && dr <= 2 / eps && Math.hypot(...z) <= bail; i++) { const s = gplotStep(z), l = slope(s.g), old = rows; rows = s.J.map(g => times(g, old)); z = s.z; dr = hull(s.y, l); }
+      return best;
     },
   },
 ];
@@ -606,7 +744,7 @@ uniform vec2 uTrap;             // |z| at the bottom and at the rim of a crease
 vec4 gHue;
 const vec3 HUES[7] = vec3[7](${HUES.map(c => 'vec3(' + c.map(v => v.toFixed(3)) + ')')});
 // How deep a point lies in the crease made by the latest fold: 1 at the bottom, 0 on the ridges.
-float crease(vec3 z) { return 1.0 - smoothstep(uTrap.x, uTrap.y, length(z)); }
+float crease(vec3 z) { return ${form().crease ? form().crease : '1.0 - smoothstep(uTrap.x, uTrap.y, length(z))'}; }
 // Position in the spectrum: one colour further with every fold. Early folds colour their creases
 // fully, later ones only tint them, so what is red from afar is still red when you get there.
 uniform vec2 uDepth;
@@ -627,7 +765,7 @@ vec2 tone(vec3 z) {
 // mapTone() is the same function, but also gathers the colour.
 ${['map', 'mapTone'].map(name => `float ${name}(vec3 p, float eps) {
   int s = shell(p); vec3 z = uZ[s] + uJ[s] * p, c = uC + uQ * p;
-  float dr = uDr[s], eta = uEta, r = length(z), stop = SMOOTH / eps, was = dr, lv = 0.0, fx = 0.0, aux = 0.0; vec3 zo = z;${name === 'map' ? '' : '\n  gTone = uToneA[s] + vec2(dot(uToneX[s], p), dot(uToneY[s], p)); gHue = uHue[s] * vec4(p, 1.0);'}
+  float dr = uDr[s], eta = uEta, r = length(z), stop = SMOOTH / eps, was = dr, lv = 0.0, fx = 0.0, aux = 0.0; vec3 zo = z;${form().init || ''}${name === 'map' ? '' : '\n  gTone = uToneA[s] + vec2(dot(uToneX[s], p), dot(uToneY[s], p)); gHue = uHue[s] * vec4(p, 1.0);'}
   for (int i = 0; i < 48; i++) {
     if (i >= uIters || r > uBail || dr > stop) break;${name === 'map' ? '' : '\n    float seen = clamp(1.0 - 0.5 * log2(dr * eps * 24.0), 0.0, 1.0); int fold = int(uFold[s]) + i;\n    gTone += tone(z) * max(0.08, pow(0.56, uFold[s] + float(i))) * seen;\n    if (fold > 0) gHue = mix(gHue, vec4(spectrum(' + (form().tint === 'scale' ? 'mod((log(dr) + uDepth.x) / uDepth.y + 7.0, 7.0)' : 'float((fold - 1) % 7)') + '), 1.0), crease(z) * strength(fold) * seen);'}
     was = dr; zo = z;
@@ -708,7 +846,7 @@ void main() {
   float t = from.x;
   for (int i = 0; i < 48; i++) {
     if (t > TMAX) break;
-    float d = map(uPos + rd * t, cone * t * 0.25), s = d - cone * t;
+    float d = map(uPos + rd * t, cone * t * 0.25), s = d * ${(form().careful || 1).toFixed(2)} - cone * t;
     if (s < cone * t * 0.3) break;
     t += s;
   }
@@ -812,7 +950,7 @@ void main() {
 
   // Over-relaxed sphere tracing: take steps longer than d, and back up when two neighbouring
   // safe spheres turn out not to overlap.
-  float relax = 1.5, stepLen = 0.0, prevD = 0.0;
+  float relax = ${form().careful ? '1.0' : '1.5'}, stepLen = 0.0, prevD = 0.0;
   bool outside = false;
   for (int i = 0; i < 220; i++) {
     if (i >= uSteps || t > TMAX) break;
@@ -825,7 +963,7 @@ void main() {
     if (d < closest * t) { closest = d / t; at = t; }
     if (relax > 1.0 && d + prevD < stepLen) { t -= stepLen - prevD; stepLen = 0.0; relax = 1.0; continue; }
     if (d < eps) { hit = true; break; }
-    prevD = d; stepLen = d * relax; t += stepLen;
+    prevD = d; stepLen = d * relax${form().careful ? ' * 0.70' : ''}; t += stepLen;
   }
   // Landed below the surface? Then it lies within the last step: close in on the exact spot.
   if (hit && d < 0.0 && stepLen > 0.0) {
@@ -1201,6 +1339,7 @@ const measure = () => { W.dr = norm3(W.J); W.eta = norm3(W.Q); };
 const tz = [0, 0, 0], tc = [0, 0, 0];
 function mapJS(x, y, z, eps = .002) {
   const { Z, C, J, Q } = W, S = form(), bail = U.uBail.value, iters = U.uIters.value;
+  if (S.map) return Math.min(S.map([x, y, z], W, bail, iters, eps), 4);
   for (let r = 0; r < 3; r++) {
     tz[r] = Z[r] + J[0][r] * x + J[1][r] * y + J[2][r] * z;
     tc[r] = C[r] + Q[0][r] * x + Q[1][r] * y + Q[2][r] * z;
@@ -1314,7 +1453,7 @@ function linearise(S, tol, reach = REACH) {
   const f = form().tint === 'scale' ? (((Math.log(norm3(S.J)) + g.L - Math.log(form().start.size)) / U.uDepth.value.y) % 7 + 7) % 7 : (index - 1) % 7;
   const hue = index > 0 ? [...spectrumJS(f), 1] : null, strength = Math.max(.30, .94 * Math.pow(.70, index - 1));
   const tone = p => {
-    const z = [0, 1, 2].map(r => S.Z[r] + S.J[0][r] * p[0] + S.J[1][r] * p[1] + S.J[2][r] * p[2]), a = hue ? creaseJS(Math.hypot(...z)) * strength : 0;
+    const z = [0, 1, 2].map(r => S.Z[r] + S.J[0][r] * p[0] + S.J[1][r] * p[1] + S.J[2][r] * p[2]), a = hue ? (form().creaseJS ? form().creaseJS(z) : creaseJS(Math.hypot(...z))) * strength : 0;
     const under = k => S.tA[k] + S.tG[k][0] * p[0] + S.tG[k][1] * p[1] + S.tG[k][2] * p[2];
     return [...toneJS(z).map(v => v * weight), ...[0, 1, 2, 3].map(k => a ? a * (hue[k] - under(k + 2)) : 0)];
   };
@@ -1332,7 +1471,7 @@ function linearise(S, tol, reach = REACH) {
 const FINE = 1.2e-4;             // below this |J|, 32-bit floats would start to show: absorb anyway
 function absorb() {
   for (let guard = 0; guard < 8 && W.dr * REACH <= .5; guard++) {
-    const l = linearise(W, W.dr < FINE ? 1 : .02);
+    const l = linearise(W, W.dr < (form().fine || FINE) ? 1 : .02);
     if (!l) return;
     W.above.push({ Z: W.Z, J: W.J, tA: W.tA, tG: W.tG }); if (W.above.length > 400) W.above.shift();
     // The colour this iteration gave to the neighbourhood stays with it.
@@ -1355,7 +1494,7 @@ function anchor() {
 function release() {
   for (let guard = 0; guard < 8 && W.above.length; guard++) {
     const A = W.above[W.above.length - 1], d = norm3(A.J);
-    if (d * REACH <= .5 && (d < FINE * 1.3 || linearise(A, .03))) return;
+    if (d * REACH <= .5 && (d < (form().fine || FINE) * 1.3 || linearise(A, .03))) return;
     W.above.pop(); W.Z = A.Z; W.J = A.J; W.tA = A.tA; W.tG = A.tG; W.folded--; measure();
   }
 }
@@ -1389,7 +1528,7 @@ const sunGoal = v => v.set(0, 0, 0).addScaledVector(fwd, -.55).addScaledVector(u
 function spawn() {
   const s = form().start, k = s.size, I = () => [[k, 0, 0], [0, k, 0], [0, 0, k]];
   g.L = 0; Object.assign(W, { Z: [...s.at], C: [...s.at], J: I(), Q: I(), q: form().param(g.dive), folded: 0, above: [], trail: [], drift: 0, ...noTone() });
-  measure(); aim.set(0, 0, 0); g.reach = 3; fwd.set(-s.at[0], -s.at[1], -s.at[2]).normalize(); up.set(...s.up); right.crossVectors(fwd, up).normalize(); up.crossVectors(right, fwd);
+  measure(); aim.set(0, 0, 0); g.reach = 3; fwd.set(-s.at[0], -s.at[1], -s.at[2]); if (s.aim && g.mode !== 'title') fwd.add(side.set(...s.aim)); fwd.normalize(); up.set(...s.up); right.crossVectors(fwd, up).normalize(); up.crossVectors(right, fwd);
   target.copy(fwd).multiplyScalar(3); view.copy(fwd); sunGoal(U.uSun.value); g.orbit = 0; score0 = 0; setBail(); calibrateTone(); U.uReset.value = 1; saveState();
 }
 
@@ -1664,14 +1803,15 @@ function roundness(x, y, z) {
   const h = 1e-5, pts = [[x, y, z], [x + h, y, z], [x, y + h, z], [x, y, z + h]].map(p => ({
     z: [0, 1, 2].map(r => W.Z[r] + W.J[0][r] * p[0] + W.J[1][r] * p[1] + W.J[2][r] * p[2]),
     c: [0, 1, 2].map(r => W.C[r] + W.Q[0][r] * p[0] + W.Q[1][r] * p[1] + W.Q[2][r] * p[2]) }));
-  let dr = W.dr;
+  let dr = W.dr, worth = 1;
   for (let i = 0; i < 8 && dr < 40; i++) {
+    if (form().worth) worth = Math.min(worth, form().worth(pts[0].z));
     let k = 0; pts.forEach((p, j) => { const m = form().js(p.z, p.c, p.z, W.q); if (!j) k = m; });
     dr = dr * k + (form().fixed ? 0 : W.eta); if (Math.hypot(...pts[0].z) > U.uBail.value) break;
   }
   const m = [1, 2, 3].map(j => pts[j].z.map((v, r) => (v - pts[0].z[r]) / h));
   const det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[1][0] * (m[0][1] * m[2][2] - m[0][2] * m[2][1]) + m[2][0] * (m[0][1] * m[1][2] - m[0][2] * m[1][1]);
-  return clamp(Math.cbrt(Math.abs(det)) / (norm3(m) + 1e-12), .02, 1);
+  return worth * clamp(Math.cbrt(Math.abs(det)) / (norm3(m) + 1e-12), .02, 1);
 }
 const AXES = [[.8, .6, 0], [-.8, -.6, 0], [-.6, .8, 0], [.6, -.8, 0], [0, 0, 1], [0, 0, -1]];
 function openness(x, y, z, beat = 0) {
@@ -1697,7 +1837,13 @@ function scout() {
     if (s > score0 * 1.2) { score0 = s; target.copy(tmp).multiplyScalar(ray.t); }
   }
   // Nothing but void in view: the way to the middle of the fractal always leads back.
-  if (score0 < .2 && g.ahead > 11) { target.set(...W.C).multiplyScalar(-5 / (Math.hypot(...W.C) + 1e-9)); score0 = .5; }
+  if (score0 < .2 && g.ahead > 11) {
+    target.set(...W.C).multiplyScalar(-5 / (Math.hypot(...W.C) + 1e-9)); score0 = .5;
+    if (form().map) {                                         // or, for a block with a flat face, straight to the nearest wall
+      const d = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(e => { const f = k => form().map(e.map(x => x * k), W, U.uBail.value, U.uIters.value, .01); return f(-.05) - f(.05); });
+      if (Math.hypot(...d) > 1e-9) target.set(...d).normalize().multiplyScalar(5);
+    }
+  }
 }
 
 /* The direction everything is steered by: guidance, smoothed, so that a change of mind becomes a
