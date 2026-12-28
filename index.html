@@ -227,6 +227,10 @@ const AHEAD = 3.2;              // the body shrinks to keep the ground about thi
      shadow : false for caves, where a single sun would only add specks: occlusion does it all
      level  : optional, log |z| at which z^n + c counts as outside; must be high enough for z^n to outweigh c
      grain  : optional; smallest detail in pixels, for worlds full of thin sheets (default 1)
+     carve  : optional, 0..1; how dark the thin lines are where one ledge meets the next (default .35)
+     haze   : optional; how much thicker than usual the distance haze is
+     iters  : optional; iterations this world needs at every quality, or holes appear that are not there
+     tol    : optional; how far an absorbed iteration may be from linear (default .02)
      smooth : optional, smaller = rounder shapes (default .16)
      param  : dive number => [4 numbers], fixed for the whole dive so that nothing you are
               looking at changes shape while you approach it.
@@ -409,7 +413,7 @@ float tetra(vec3 p) { return (max(abs(p.x + p.y) - p.z, abs(p.x - p.y) + p.z) - 
     // that cut them at right angles (one in the middle, one behind each face) makes all others.
     // Reflections in spheres keep angles, so the detail stays perfectly round at any depth.
     // The ball is cut a little small (2.3 instead of 3.146), which slices the big bubbles open.
-    name: 'APOLLONIAN CAVES', about: 'Bubbles fill every gap between bubbles', shadow: false, tint: 'scale', bail: 60, span: 2.6, fixed: true, look: 'GILT',
+    name: 'APOLLONIAN CAVES', about: 'Bubbles fill every gap between bubbles', shadow: false, iters: 200, tol: .005, tint: 'scale', bail: 60, span: 2.6, fixed: true, look: 'GILT',
     param: () => [1.035, 2.3, 0, 0], start: { at: [2.5, -4.1, 2.5], size: 1.75, up: [0, 0, 1] },
     lib: `
 vec3 toFace(vec3 z) {                    // mirror folds: into the quarter of the face at -(1, 1, 1)
@@ -512,6 +516,24 @@ float gplotGroup(vec3 z) {               // 1 in the middle group of bands, 0.5 
       }
       return best;
     },
+  },
+  { // Karst: limestone terraces. The fold follows Kali's "Amazing Surf": mirrors on two axes only, so the
+    // third stays open and the solid spreads out as a sheet; then the Mandelbox's sphere fold. Turning
+    // everything by 45 degrees each time tips the sheet on edge, which stacks it into ledges and arches.
+    name: 'KARST', about: 'Limestone terraces, folded and tipped over forever', bail: 40, span: 2, look: 'BONE', smooth: 24, carve: 1, haze: 1.5,
+    param: () => [2, .25, 4, .70710678], start: { at: [4.2, -8, 6.5], size: 3.2, up: [0, 0, 1] },      // scale, inner radius squared, closing radius, sin 45
+    glsl: `
+    z.xy = clamp(z.xy, -1.0, 1.0) * 2.0 - z.xy;
+    float k = uParam.x * clamp(1.0 / max(dot(z, z), 1e-9), 1.0, 1.0 / uParam.y);
+    z = z * k + c; dr = dr * k + eta;
+    z.xz = vec2(z.x - z.z, z.x + z.z) * uParam.w;`,
+    glslDE: 'max((length(zo) - uParam.z) / was, (r - uParam.z * (1.0 + 1.5 * fx)) / dr)',
+    js(z, c, out, q) {
+      const x = Math.min(1, Math.max(-1, z[0])) * 2 - z[0], y = Math.min(1, Math.max(-1, z[1])) * 2 - z[1], w = z[2];
+      const k = q[0] * Math.min(1 / q[1], Math.max(1, 1 / Math.max(x * x + y * y + w * w, 1e-9))), a = x * k + c[0], b = w * k + c[2];
+      out[1] = y * k + c[1]; out[0] = (a - b) * q[3]; out[2] = (a + b) * q[3]; return k;
+    },
+    jsDE: (r, dr) => (r - 4) / dr,
   },
 ];
 
@@ -770,7 +792,7 @@ vec2 tone(vec3 z) {
 ${['map', 'mapTone'].map(name => `float ${name}${form().twin ? '1(vec3 p, float eps, int o)' : '(vec3 p, float eps)'} {
   int s = shell(p)${form().twin ? ' + o' : ''}; vec3 z = uZ[s] + uJ[s] * p, c = uC + uQ * p;
   float dr = uDr[s], eta = uEta, r = length(z), stop = SMOOTH / eps, was = dr, lv = 0.0, fx = 0.0, aux = 0.0; vec3 zo = z;${form().init || ''}${name === 'map' ? '' : '\n  gTone = uToneA[s] + vec2(dot(uToneX[s], p), dot(uToneY[s], p)); gHue = uHue[s] * vec4(p, 1.0);'}
-  for (int i = 0; i < 48; i++) {
+  for (int i = 0; i < ${Math.max(48, form().iters || 0)}; i++) {
     if (i >= uIters || r > uBail || dr > stop) break;${name === 'map' ? '' : '\n    float seen = clamp(1.0 - 0.5 * log2(dr * eps * 24.0), 0.0, 1.0); int fold = int(uFold[s]) + i;\n    gTone += tone(z) * max(0.08, pow(0.56, uFold[s] + float(i))) * seen;\n    if (fold > 0) gHue = mix(gHue, vec4(spectrum(' + (form().tint === 'scale' ? 'mod((log(dr) + uDepth.x) / uDepth.y + 7.0, 7.0)' : 'float((fold - 1) % 7)') + '), 1.0), crease(z) * strength(fold) * seen);'}
     was = dr; zo = z;
     ${form().glsl}${name === 'map' ? '' : form().glslTone || ''}
@@ -788,7 +810,22 @@ ${form().twin ? TWIN : ''}
 /* Shared by the marcher and by the pass that draws the person. */
 const LIGHT = `
 uniform vec3 uBack[2];          // horizon and zenith, chosen as screen colours
-vec3 background(vec3 rd) { return mix(uBack[0], uBack[1], smoothstep(-0.7, 0.8, dot(rd, uCam[1]))); }
+uniform float uWisp;
+float smoke(vec3 p) {                    // smooth noise, 0 to 1
+  vec3 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); vec4 s = vec4(0.0);
+  for (int k = 0; k < 4; k++) { vec3 o = i + vec3(k & 1, k >> 1, 0); vec2 h = fract(sin(vec2(dot(o, vec3(12.99, 78.23, 37.72)), dot(o + vec3(0, 0, 1), vec3(12.99, 78.23, 37.72)))) * 43758.55); s[k] = mix(h.x, h.y, f.z); }
+  return mix(mix(s.x, s.y, f.x), mix(s.z, s.w, f.x), f.y);
+}
+// The empty distance. Wisps hang on the direction alone: they turn with the view and never come closer.
+vec3 background(vec3 rd) {
+  vec3 b = mix(uBack[0], uBack[1], smoothstep(-0.7, 0.8, dot(rd, uCam[1])));
+  if (uWisp > 0.0) {
+    vec3 q = rd * 3.0; q += 1.6 * vec3(smoke(q + 7.0), smoke(q + 19.0), smoke(q + 31.0));
+    float w = 0.6 * smoke(q * 1.7) + 0.28 * smoke(q * 4.1) + 0.12 * smoke(q * 9.0);
+    b *= 1.0 + uWisp * (1.9 * smoothstep(0.42, 0.86, w) - 0.25);
+  }
+  return b;
+}
 
 // Warm key light, sky from above, soft fill from the eye and light bounced back by the walls.
 // Light that bounces around in a crevice picks up the colour of the stone (occ), so recesses
@@ -868,7 +905,7 @@ uniform float uPaper;
 uniform mat3 uCam;              // columns: right, up, forward
 uniform vec3 uPos, uBeacon, uSun;   // eye, opening ahead, direction to the key light
 uniform float uTan, uTime, uFrame, uGuide;
-uniform int uSteps, uShadow;
+uniform int uSteps, uShadow, uRich;
 uniform float uRainbow;
 uniform vec3 uLook[8];          // stone, pigments A B C, background, horizon, accent, suit
 ${COMMON}
@@ -885,14 +922,14 @@ vec3 surface(vec3 p, float e, out vec2 q, out vec4 h) {
 }
 
 // Far away, detail up to two and a half pixels is left out: calmer to look at and faster.
-float lod(float t) { return ${(form().grain || 1).toFixed(1)} * (1.0 + 1.5 * smoothstep(8.0, 80.0, t)); }
+float lod(float t) { return ${(form().grain || 1).toFixed(1)} * (uRich > 0 ? 0.75 + 0.75 * smoothstep(20.0, 200.0, t) : 1.0 + 1.5 * smoothstep(8.0, 80.0, t)); }
 
 // Soft shadow. Detail far from the point is blurred by the penumbra anyway, so the ray looks at
 // an ever coarser version of the fractal: fewer iterations and longer strides.
 float shadow(vec3 p, vec3 l, float eps) {
   float res = 1.0, t = eps * 8.0, last = 1e9;
   for (int i = 0; i < 40; i++) {
-    if (i >= uShadow || t > 2.5) break;
+    if (i >= uShadow || t > (uRich > 0 ? 9.0 : 2.5)) break;
     float d = max(map(p + l * t, max(eps * 2.0, t * 0.05)), 0.0);
     float y = d * d / (2.0 * last), near = sqrt(max(d * d - y * y, 0.0));   // closest pass between two steps: no banding
     res = min(res, 12.0 * near / max(t - y, 1e-4)); last = max(d, 1e-6);
@@ -904,7 +941,7 @@ float shadow(vec3 p, vec3 l, float eps) {
 
 // Haze grows with the logarithm of the distance, so it reads the same at every scale. The last part
 // before the render distance fades out completely.
-float haze(float t) { float l = log(1.0 + t * 0.125); return exp(-l * l * mix(0.16, 0.11, uPaper)) * (1.0 - smoothstep(0.55, 1.0, t / uFar)); }
+float haze(float t) { float l = log(1.0 + t * 0.125); return exp(-l * l * mix(0.16, 0.11, uPaper) * ${(form().haze || 1).toFixed(2)}) * (1.0 - smoothstep(0.55, 1.0, t / uFar)); }
 
 vec3 shade(vec3 p, vec3 rd, float t, float eps) {
   vec2 q; vec4 folds; vec3 n = surface(p, eps * ${form().smooth < .16 ? '4.0' : '2.2'}, q, folds);
@@ -915,7 +952,18 @@ vec3 shade(vec3 p, vec3 rd, float t, float eps) {
   ao += 0.29 * clamp(map(p + n * h, h * 0.2) / h, 0.0, 1.0);
   ao += 0.30 * clamp(map(p + n * h * 4.0, h * 0.8) / (h * 4.0), 0.0, 1.0);
   ao += 0.23 * clamp(map(p + n * h * 14.0, h * 2.8) / (h * 14.0), 0.0, 1.0);
+  if (uRich > 0) {                       // XHIGH: look around in six more directions, near and far
+    vec3 u = normalize(abs(n.x) < 0.7 ? cross(n, vec3(1, 0, 0)) : cross(n, vec3(0, 1, 0))), v = cross(n, u); float open = 0.0;
+    for (int i = 0; i < 6; i++) {
+      float a = float(i) * 1.0472, l = h * (i % 2 == 0 ? 3.0 : 9.0); vec3 d = 0.62 * n + 0.785 * (cos(a) * u + sin(a) * v);
+      open += clamp(map(p + d * l, l * 0.15) / (l * 0.62), 0.0, 1.0);
+    }
+    ao = mix(ao, open / 6.0, 0.45);
+  }
   ao = 0.06 + 0.94 * ao * ao;
+  // The thin dark line where one ledge meets the next: how open the surface is within a few pixels.
+  float line = 0.5 * clamp(map(p + n * eps * 3.0, eps) / (eps * 3.0), 0.0, 1.0) + 0.5 * clamp(map(p + n * eps * 9.0, eps * 2.0) / (eps * 9.0), 0.0, 1.0);
+  line = mix(1.0, smoothstep(0.20, 0.95, line), ${(form().carve ?? .35).toFixed(2)}); ao *= 0.25 + 0.75 * line;
 
   // Stone with pigment lying in the bands the orbit marks out. Everything here is a smooth
   // function of q, so colours always run into each other and never meet at a hard border.
@@ -937,6 +985,7 @@ vec3 shade(vec3 p, vec3 rd, float t, float eps) {
     ${form().shadow === false ? 'key = 0.25 + 0.75 * ao;' : 'float dim = smoothstep(20.0, 60.0, t); if (uShadow > 0 && dim < 1.0) key = shadow(p, uSun, eps); key = mix(key, 0.30 + 0.70 * ao, dim);'}
     float pb = max(dot(-p, uSun), 0.0), pd = length(p + uSun * pb);         // the person's shadow
     if (pb > 0.0) key *= mix(1.0, smoothstep(0.0, 0.08 + 0.12 * pb, pd), exp(-pb * 1.5));
+    key = (uRich > 0 ? 0.10 + 0.90 * key : key) * line;      // longer shadows, but never pitch black
   }
   vec3 col = light(alb, n, rd, key, ao, 0.10);
   // A little light from the opening ahead.
@@ -1215,7 +1264,7 @@ const U = {                                       // shared by all passes
   uCam: { value: mat3() }, uPrevCam: { value: mat3() }, uBeacon: { value: new THREE.Vector3(0, 0, -3) }, uShift: { value: vec3() },
   uTan: { value: 1 }, uPrevTan: { value: 1 }, uWarp: { value: mat3() }, uReset: { value: 1 }, uStill: { value: 0 }, uKey: { value: 1 }, uGuide: { value: 0 },
   uTime: { value: 0 }, uFrame: { value: 0 },
-  uSteps: { value: 100 }, uShadow: { value: 0 }, uDust: { value: 8 },
+  uRich: { value: 0 }, uWisp: { value: 0 }, uSteps: { value: 100 }, uShadow: { value: 0 }, uDust: { value: 8 },
   uPre: { value: null }, uCur: { value: null }, uHist: { value: null }, uTex: { value: null },
   uBoost: { value: 0 }, uHit: { value: 0 }, uFlash: { value: 0 }, uVisor: { value: 1 }, uTravel: { value: 0 },
   uSpeed: { value: 0 }, uDamage: { value: 0 }, uFade: { value: 0 }, uSeed: { value: 0 },
@@ -1246,6 +1295,7 @@ const LOOKS = [
   { name: 'GLACIER', paper: 0, colors: [[.42, .60, .72], [.015, .10, .55], [.02, .42, .50], [.28, .10, .55], [.008, .030, .050], [.020, .085, .115], [1.0, .35, .10], [.95, .28, .05]] },
   { name: 'CORAL', paper: 1, sky: ['#f3d2c6', '#f4e3de'], colors: [[.86, .70, .60], [.78, .13, .10], [.70, .08, .26], [.86, .44, .10], [1.95, 1.62, 1.55], [1.90, 1.42, 1.30], [.10, .55, .60], [.02, .22, .30]] },
   { name: 'GILT', paper: 0, colors: [[.30, .19, .10], [.85, .46, .08], [.66, .17, .05], [.03, .34, .24], [.016, .010, .008], [.050, .026, .014], [.40, .85, 1.0], [.80, .84, .88]] },
+  { name: 'BONE', paper: 0, wisps: .55, colors: [[.46, .42, .37], [.44, .37, .23], [.38, .32, .37], [.46, .41, .33], [.018, .012, .050], [.040, .026, .110], [1.0, .55, .18], [.90, .16, .04]] },
 ];
 /* The light that comes out of the tone mapper as this screen colour (POST, run backwards). */
 const RRT = new THREE.Matrix3().set(.59719, .35458, .04823, .07600, .90834, .01566, .02840, .13383, .83777).invert();
@@ -1258,7 +1308,7 @@ function lightFor(hex, exposure) {
 function applyLook() {
   const l = LOOKS[opt.look]; l.colors.forEach((c, i) => U.uLook.value[i].set(...c));
   if (l.sky) l.sky.forEach((c, i) => U.uBack.value[i].copy(lightFor(c, 1.32))); else { U.uBack.value[0].set(...l.colors[5]); U.uBack.value[1].set(...l.colors[4]); }
-  U.uRainbow.value = l.name === 'RAINBOW' ? 1 : 0; U.uPaper.value = l.paper; U.uReset.value = 1; document.documentElement.dataset.paper = l.paper;
+  U.uRainbow.value = l.name === 'RAINBOW' ? 1 : 0; U.uPaper.value = l.paper; U.uWisp.value = l.wisps || 0; U.uReset.value = 1; document.documentElement.dataset.paper = l.paper;
 }
 
 /* ---- Quality tiers. The picture always has the full resolution of the screen; a tier sets how
@@ -1268,6 +1318,8 @@ const QUALITY = [
   { name: 'LOW',  out: 1.6, budget: 0.18, steps: 60,  iters: 20, shadow: 8, dust: 5 },
   { name: 'MED',  out: 2.4, budget: 0.27, steps: 80, iters: 24, shadow: 13, dust: 9 },
   { name: 'HIGH', out: 3.7, budget: 0.80, steps: 140, iters: 30, shadow: 24, dust: 14 },
+  // Experimental, for fast graphics cards: up to 4K, drawn finer than the screen where it can be, aiming for 30 frames a second.
+  { name: 'XHIGH', out: 8.3, budget: 2.4, steps: 220, iters: 44, shadow: 40, dust: 18, rich: 1, over: 1.5, frame: 33.3, first: .3 },
 ];
 const store = {
   get(k, d) { try { return localStorage.getItem('event-horizon.' + k) ?? d; } catch { return d; } },
@@ -1276,12 +1328,13 @@ const store = {
 const clamp3 = v => Math.min(2, Math.max(0, v || 0));
 const DISTANCE = [['NEAR', 15], ['FAR', 150], ['ENDLESS', 4000]];      // render distance in body lengths
 const opt = {
-  quality: Math.min(2, Math.max(0, +store.get('quality', 1) || 0)),
+  quality: Math.min(QUALITY.length - 1, Math.max(0, +store.get('quality', 1) || 0)),
   adaptive: true,                // false pins the tier's full resolution
   form: 0, look: clamp3(+store.get('look', 0)), stars: store.get('stars', '1') === '1',
   visor: store.get('visor2', '0') === '1', sound: store.get('sound', '1') === '1', far: clamp3(+store.get('far', 2)),
 };
-let governor = 1, outScale = 1;   // share of the marching budget in use, share of the picture size
+let governor = QUALITY[opt.quality].first || 1, outScale = 1;   // share of the marching budget in use, share of the picture size
+let extras = 1;                    // XHIGH's extra light and detail; given up last, when the card cannot keep up
 let ignoreUntil = 0;               // no measuring while shaders compile
 const DENSITY = 8;                // at least one marched pixel per 8 screen pixels: below that the image falls apart
 /* Each world comes with its own colours; LOOK still changes them. */
@@ -1289,7 +1342,8 @@ function enterWorld(i) {
   opt.form = i; 
   // Rainbow is kept from world to world; otherwise each world wears its own colours.
   if (LOOKS[opt.look].name !== 'RAINBOW') opt.look = form().look ? LOOKS.findIndex(x => x.name === form().look) : clamp3(+store.get('look', 0));
-  applyLook(); compileForm(); spawn(); g.v = .8; vel.set(0, 0, 0); U.uFade.value = 0; paintOptions();
+  if (QUALITY[opt.quality].first) { governor = QUALITY[opt.quality].first; outScale = extras = 1; resize(); }      // every world costs something else
+  applyLook(); compileForm(); U.uIters.value = Math.max(QUALITY[opt.quality].iters, form().iters || 0); spawn(); g.v = .8; vel.set(0, 0, 0); U.uFade.value = 0; paintOptions();
 }
 function compileForm() {                          // each structure gets its own shader variant
   coneMats.forEach((m, i) => { m.fragmentShader = coneGLSL(TILES[i]); m.needsUpdate = true; }); marchMat.fragmentShader = marchGLSL();
@@ -1297,7 +1351,7 @@ function compileForm() {                          // each structure gets its own
 }
 function resize() {
   const w = innerWidth, h = innerHeight, q = QUALITY[opt.quality];
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2, Math.sqrt(q.out * 1e6 / (w * h))) * outScale);
+  renderer.setPixelRatio(Math.min((devicePixelRatio || 1) * (q.over || 1), 2, Math.sqrt(q.out * 1e6 / (w * h))) * outScale);
   renderer.setSize(w, h, false);
   renderer.getDrawingBufferSize(U.uOut.value);
   const out = U.uOut.value, k = Math.min(1, Math.sqrt(Math.max(q.budget * governor * 1e6 / (out.x * out.y), 1 / DENSITY)));
@@ -1306,7 +1360,7 @@ function resize() {
   if (hist[0].width !== out.x || hist[0].height !== out.y) { for (const rt of hist) rt.setSize(out.x, out.y); U.uReset.value = 1; }
   preRTs.forEach((rt, i) => rt.setSize(Math.ceil(rw / TILES[i]), Math.ceil(rh / TILES[i])));
   bloomRT.setSize(Math.ceil(out.x / 4), Math.ceil(out.y / 4)); still = 0;
-  U.uSteps.value = q.steps; U.uShadow.value = q.shadow; U.uDust.value = opt.stars ? q.dust : 0; U.uIters.value = q.iters; U.uFar.value = DISTANCE[opt.far][1];
+  U.uSteps.value = q.steps; U.uRich.value = (q.rich || 0) * extras; U.uShadow.value = q.shadow; U.uDust.value = opt.stars ? q.dust : 0; U.uIters.value = Math.max(q.iters, form().iters || 0); U.uFar.value = DISTANCE[opt.far][1];
 }
 addEventListener('resize', resize);
 
@@ -1492,7 +1546,7 @@ const FINE = 1.2e-4;             // below this |J|, 32-bit floats would start to
 const absorb = () => each(absorbOne), anchor = () => each(anchorOne), release = () => each(releaseOne);
 function absorbOne() {
   for (let guard = 0; guard < 8 && W.dr * REACH <= .5; guard++) {
-    const l = linearise(W, W.dr < (form().fine || FINE) ? 1 : .02);
+    const l = linearise(W, W.dr < (form().fine || FINE) ? 1 : form().tol || .02);
     if (!l) return;
     W.above.push({ Z: W.Z, J: W.J, tA: W.tA, tG: W.tG }); if (W.above.length > 400) W.above.shift();
     // The colour this iteration gave to the neighbourhood stays with it.
@@ -1515,7 +1569,7 @@ function anchorOne() {
 function releaseOne() {
   for (let guard = 0; guard < 8 && W.above.length; guard++) {
     const A = W.above[W.above.length - 1], d = norm3(A.J);
-    if (d * REACH <= .5 && (d < (form().fine || FINE) * 1.3 || linearise(A, .03))) return;
+    if (d * REACH <= .5 && (d < (form().fine || FINE) * 1.3 || linearise(A, 1.5 * (form().tol || .02)))) return;
     W.above.pop(); W.Z = A.Z; W.J = A.J; W.tA = A.tA; W.tG = A.tG; W.folded--; measure();
   }
 }
@@ -1528,7 +1582,7 @@ function syncWorld() {
   // For each shell the deepest state that is still accurate over all of it.
   each(first => { const states = [...W.above, W], top = states.length - 1; let k = top;
   [0, 60, 700, 8000].forEach((reach, i) => {
-    if (reach) while (k > 0 && !linearise(states[k - 1], .02, reach)) k--;
+    if (reach) while (k > 0 && !linearise(states[k - 1], form().tol || .02, reach)) k--;
     const S = states[k]; i += first; put(U.uJ.value[i], S.J); U.uZ.value[i].set(...S.Z); U.uDr.value[i] = norm3(S.J); U.uFold.value[i] = W.folded - (top - k);
     U.uToneA.value[i].set(...S.tA); U.uToneX.value[i].set(...S.tG[0]); U.uToneY.value[i].set(...S.tG[1]);
     const h = [2, 3, 4, 5]; U.uHue.value[i].set(...h.flatMap(k => [...S.tG[k], S.tA[k]]));
@@ -1786,7 +1840,7 @@ $('edClose').addEventListener('click', closeEditor);
 $('edDelete').addEventListener('click', () => { STRUCTURES.splice(editing, 1); keepOwn(); pickWorld(Math.min(editing, STRUCTURES.length - 1)); closeEditor(); });
 
 const option = (id, fn) => $(id).addEventListener('click', () => { fn(); paintOptions(); if (g.mode === 'playing') $(id).blur(); });
-option('oQuality', () => { opt.quality = (opt.quality + 1) % 3; governor = outScale = 1; store.set('quality', opt.quality); resize(); });
+option('oQuality', () => { opt.quality = (opt.quality + 1) % QUALITY.length; governor = QUALITY[opt.quality].first || 1; outScale = extras = 1; store.set('quality', opt.quality); resize(); });
 /* In flight this opens the list instead of throwing your place away. */
 option('oForm', () => {
   if (g.mode === 'title' || g.mode === 'over') { pickWorld((opt.form + 1) % STRUCTURES.length); return; }
@@ -2157,16 +2211,17 @@ let last = performance.now(), frame = 0;
    frames, not by GPU timers: a GPU with little to do slows its clock and then looks busy. */
 let load = 0, loads = 0, holdUntil = 0, ceiling = 9, ceilingUntil = 0;
 function govern(now, raw) {
-  if (!opt.adaptive || document.hidden || raw > .1 || now < ignoreUntil || still) { load = loads = 0; return; }
-  load += raw * 1000; if (++loads < 40) return;
+  if (!opt.adaptive || document.hidden || raw > .6 || now < ignoreUntil || still) { load = loads = 0; return; }
+  load += raw * 1000; if (++loads < 40 && (load < 900 || loads < 4)) return;      // very slow frames: do not wait for forty of them
   const ms = load / loads, out = U.uOut.value, floor = out.x * out.y / DENSITY / (QUALITY[opt.quality].budget * 1e6); load = loads = 0;
   if (now > ceilingUntil) ceiling = 9;
-  if (ms > 18.6) {
+  const goal = QUALITY[opt.quality].frame || 16.7;
+  if (ms > goal * 1.11) {
     ceiling = governor; ceilingUntil = now + 30000; holdUntil = now + 2000;
-    if (governor > floor * 1.02) governor = Math.max(floor, governor * clamp(16 / ms, .6, .9));
-    else if (outScale > .5) outScale *= .87; else return;
+    if (governor > floor * 1.02) governor = Math.max(floor, governor * clamp(goal * .96 / ms, .25, .9));
+    else if (outScale > .5) outScale *= .87; else if (U.uRich.value) extras = 0; else return;
     resize();
-  } else if (ms < 17.4 && now > holdUntil) {
+  } else if (ms < goal * 1.04 && now > holdUntil) {
     if (outScale < 1 && governor > floor * 1.3) { outScale = Math.min(1, outScale / .87); holdUntil = now + 10000; }
     else if (governor < 2 && governor * 1.12 < ceiling) { governor = Math.min(2, Math.max(governor, floor) * 1.12); holdUntil = now + 900; }
     else return;
