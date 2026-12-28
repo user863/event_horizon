@@ -29,7 +29,7 @@ SOFTWARE.
 <head>
 <meta charset="utf-8">
 <link rel="icon" href="data:,">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>EVENT HORIZON: MANDELBROT</title>
 <style>
   :root {
@@ -108,10 +108,15 @@ SOFTWARE.
   #edDo { display: flex; gap: 10px; } #edDo button { padding: 11px 20px; border: 1px solid var(--ink); } #edDo #edBuild { flex: 1; background: var(--ink); color: var(--onink); font-weight: 600; }
   #edDo button:hover { background: var(--gold); border-color: var(--gold); color: var(--onink); }
   /* Touch: a few buttons to hold; dragging anywhere else looks around. */
-  #pads { display: none; position: fixed; left: 12px; right: 12px; bottom: 18px; z-index: 4; justify-content: center; gap: 8px; }
-  #pads button { flex: 1; max-width: 120px; min-height: 48px; background: rgba(var(--veil), .78); border: 1px solid var(--line); touch-action: none; -webkit-user-select: none; user-select: none; }
+  #pads { display: none; position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 4; justify-content: center; gap: 8px; }
+  #pads button { flex: 1; min-width: 0; padding: 0 2px; max-width: 120px; min-height: 54px; background: rgba(var(--veil), .78); border: 1px solid var(--line); touch-action: none; -webkit-user-select: none; user-select: none; }
   html:not(.free) #pads .roam, html.free #pads .fall { display: none; }
-  @media (pointer: coarse) { body.playing #pads { display: flex; } .cluster { bottom: 84px; } }
+  #pads .small { flex: .8; color: var(--dim); } #padMode::after { content: 'EXPLORE'; } html.free #padMode::after { content: 'FALL'; }
+  html.touch body.playing #pads { display: flex; } html.touch .cluster { bottom: calc(92px + env(safe-area-inset-bottom)); }
+  html.touch body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+  #stick { display: none; position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none; }
+  #stick::before { content: ''; position: absolute; left: -58px; top: -58px; width: 116px; height: 116px; border-radius: 50%; border: 1.5px solid var(--ink); opacity: .45; }
+  #stick i { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; background: var(--ink); opacity: .55; }
   #fail { position: fixed; inset: 0; display: none; place-items: center; padding: 30px; background: #020308; z-index: 9; text-align: center; font-size: 14px; white-space: pre-wrap; }
   @media (max-width: 760px) {
     .bar { width: 110px; } .cluster { padding: 10px 12px; } #left { left: 12px; } #right { right: 12px; }
@@ -162,10 +167,11 @@ SOFTWARE.
 
 <div id="pads">
   <button class="fall" data-key="ShiftLeft">BOOST</button><button class="fall" data-key="Space">BRAKE</button>
-  <button class="roam" data-key="KeyW">FORWARD</button><button class="roam" data-key="KeyS">BACK</button>
+  <button class="roam" data-key="ShiftLeft">FAST</button>
   <button class="roam" data-zoom="1">SHRINK</button><button class="roam" data-zoom="-1">GROW</button>
-  <button id="padPause">PAUSE</button>
+  <button id="padMode" class="small"></button><button id="padPause" class="small">PAUSE</button>
 </div>
+<div id="stick" aria-hidden="true"><i></i></div>
 
 <div id="opts">
   <button id="oForm"></button><button id="oQuality"></button><button id="oFar"></button><button id="oLook"></button><button id="oStars"></button><button id="oVisor"></button><button id="oSound"></button>
@@ -213,7 +219,8 @@ const AHEAD = 3.2;              // the body shrinks to keep the ground about thi
      glsl   : statements that update  vec3 z  and the running derivative  float dr.
               Available: c, eta (|dc/dp|) and the parameters  vec4 uParam
      glslDE : distance expression from  r = |z|  and dr
-     js     : (z, c, out, q) => |F'(z)|,  writes F(z) + c into out
+     js     : (z, c, out, q, n, at) => |F'(z)|,  writes F(z) + c into out.  n: number of the
+              iteration; at: if given, take the branch this point takes (for groups, where any branch is right)
      jsDE   : (r, dr) => distance
      crease, creaseJS : optional; where a level shows its own colour (0..1), else near the middle
      fine  : optional; |J| below which an iteration is absorbed in any case (default FINE)
@@ -229,6 +236,11 @@ const AHEAD = 3.2;              // the body shrinks to keep the ground about thi
      grain  : optional; smallest detail in pixels, for worlds full of thin sheets (default 1)
      carve  : optional, 0..1; how dark the thin lines are where one ledge meets the next (default .35)
      haze   : optional; how much thicker than usual the distance haze is
+     skin   : optional; mother-of-pearl: how many times its colours repeat in seven folds
+     thin   : optional; shadows in fine steps, for thin things in front of smooth ones
+     lure   : optional; steer towards fine detail, for worlds with large bare surfaces
+     enter  : optional; the first iteration only leads into the pattern and gives no colour
+     glslTint, tintJS : optional; the two colour numbers of an orbit point, instead of the usual ones
      iters  : optional; iterations this world needs at every quality, or holes appear that are not there
      tol    : optional; how far an absorbed iteration may be from linear (default .02)
      smooth : optional, smaller = rounder shapes (default .16)
@@ -264,6 +276,12 @@ function gplotStep(z) {                  // one level down: new state z, its Jac
   const side = y > .5 * (c[0] + 1) - h[0], d = side ? h : c, q = side ? (y - 1) / d[0] : y / d[0], y1 = side ? q + 1 : q, g = [(first.g[0] - q * d[1] * sa) / d[0], 0, first.g[2] / d[0]];
   const k = side ? 1 / a : 1 / (1 - 2 * a), t1 = side ? k : a * k, w1 = t1 - Math.round(t1), e1 = topEdge(inField(w1)), gx = Math.sign(w1) * (side ? -1 : 1) * k * k * sa;
   return { side, z: [7 * (Math.abs(w1) - .5), 0, y1 * e1[0]], y: y1, g, k: k * k, J: [[7 * gx, 0, 0], [0, 0, 0], [e1[0] * g[0] + y1 * e1[1] * gx, 0, e1[0] * g[2]]] };
+}
+/* Nacre: moves z the way that brings the point o into the middle cell and its lower half. */
+function NACRE_CELL(z, o, q) {
+  const s = q[1] / q[0], sx = 2 * Math.floor((o[0] + s * o[1]) / 2 + .5), sz = 2 * q[2] * Math.floor(o[2] / (2 * q[2]) + .5), x = o[0] - sx + q[1] / 2;
+  const turn = o[1] > q[0] / 2 + (q[0] / 2 - .4875) * Math.sign(x) * (1 - Math.exp((15 * (1.95 - q[0]) - 7.2) * Math.abs(x)));
+  return turn ? [-q[1] - z[0] + sx, q[0] - z[1], sz - z[2]] : [z[0] - sx, z[1], z[2] - sz];
 }
 const STRUCTURES = [
   { // Golden lace: designed for this game. The Mandelbox folds space with the mirrors of a
@@ -535,6 +553,46 @@ float gplotGroup(vec3 z) {               // 1 in the middle group of bands, 0.5 
     },
     jsDE: (r, dr) => (r - 4) / dr,
   },
+  { // Nacre: the limit set of a Kleinian group, the kind drawn by Jos Leys and in the book "Indra's Pearls".
+    // Endless rows of cells lie between two planes. Sliding by a cell, a half turn and a reflection in
+    // a unit sphere carry the pattern into itself; what they can never reach is this. One more
+    // sphere turns the endless hall inside out, so its floor and ceiling become two great pearls and the
+    // whole infinite row winds up in the point where they touch. All steps keep angles.
+    name: 'NACRE', about: 'Pearls that grow tentacles that grow pearls', bail: 1e12, span: 1, fixed: true, enter: true, iters: 90, tol: .01, tint: 'scale', smooth: 5, look: 'NACRE',
+    param: () => [1.93, .12, .8, 2.4], start: { at: [2.95, -4.6, 2.05], size: 1.55, up: [0, 0, 1] },      // height of the hall, lean, half depth of a cell, size
+    lib: `
+vec3 cell(vec3 z) {                      // into the cell around the origin, and into its lower half
+  float s = uParam.y / uParam.x; z.x += s * z.y;
+  z.x -= 2.0 * floor(z.x * 0.5 + 0.5); z.z -= 2.0 * uParam.z * floor(z.z / (2.0 * uParam.z) + 0.5);
+  z.x -= s * z.y; float x = z.x + 0.5 * uParam.y;
+  if (z.y > 0.5 * uParam.x + (0.5 * uParam.x - 0.4875) * sign(x) * (1.0 - exp((15.0 * (1.95 - uParam.x) - 7.2) * abs(x)))) z = vec3(-uParam.y, uParam.x, 0.0) - z;
+  return z;
+}
+float hall(vec3 z) { return min(min(z.y, uParam.x - z.y), 0.22); }      // the cap: tips of tentacles may be that close
+float unbend(float b, float dr, float aux) { return b > 0.0 ? 1.0 / (dr / b + aux) : b / dr; }`,
+    glsl: `
+    float k, r2;
+    if (int(uFold[s]) + i == 0) { r2 = dot(z, z); k = uParam.w / r2; aux += dr / sqrt(r2); z = vec3(1.0, 0.5 * uParam.x, uParam.z) + z.xzy * k; }
+    else {
+      z = cell(z); r2 = dot(z, z); if (r2 >= 1.0) break;                     // outside the sphere: the orbit has arrived
+      k = 1.0 / max(r2, 1e-9); aux += dr / sqrt(r2); z = vec3(-uParam.y, uParam.x, 0.0) + z * vec3(k, -k, -k);
+    }
+    dr *= k;`,
+    glslDE: 'mix(unbend(hall(z), dr, aux), unbend(hall(zo), was, aux), fx)', skin: 2, lure: true, thin: true, careful: .6,
+    glslTint: 'z = cell(z); float w = 1.0 - smoothstep(0.35, 1.0, length(z)); return w * vec2(1.0, cos(3.14159 * (z.x + z.y * uParam.y / uParam.x)) * cos(3.14159 * z.z / uParam.z)); ',
+    tintJS(z) { const [x, y, w] = NACRE_CELL(z, z, W.q), r = clamp((Math.hypot(x, y, w) - .35) / .65, 0, 1), a = 1 - r * r * (3 - 2 * r); return [a, a * Math.cos(Math.PI * (x + y * W.q[1] / W.q[0])) * Math.cos(Math.PI * w / W.q[2])]; },
+    crease: '1.0 - smoothstep(0.45, 1.0, length(cell(z)))',
+    creaseJS(z) { const t = clamp((Math.hypot(...NACRE_CELL(z, z, W.q)) - .45) / .55, 0, 1); return 1 - t * t * (3 - 2 * t); },
+    js(z, c, out, q, n, at) {
+      const o = at || z;
+      if (n === 0) { const r2 = z[0] ** 2 + z[1] ** 2 + z[2] ** 2, k = q[3] / r2, [x, y, w] = z; aux.sum += aux.dr / Math.sqrt(r2); out[0] = 1 + x * k; out[1] = q[0] / 2 + w * k; out[2] = q[2] + y * k; return k === 1 ? 1.0000001 : k; }
+      const v = NACRE_CELL(z, o, q), m = at ? NACRE_CELL(at, at, q) : v;
+      if (m[0] ** 2 + m[1] ** 2 + m[2] ** 2 >= 1) { out[0] = v[0]; out[1] = v[1]; out[2] = v[2]; return 1; }
+      const r2 = v[0] ** 2 + v[1] ** 2 + v[2] ** 2, k = 1 / Math.max(r2, 1e-9); aux.sum += aux.dr / Math.sqrt(r2);
+      out[0] = v[0] * k - q[1]; out[1] = q[0] - v[1] * k; out[2] = -v[2] * k; return k;
+    },
+    jsDE(r, dr, [x, y]) { const b = Math.min(y, W.q[0] - y, .22); return b > 0 ? 1 / (dr / b + aux.sum) : b / dr; },
+  },
 ];
 
 /* =====================================================================================
@@ -757,7 +815,8 @@ uniform float uDr[${states()}], uEta, uBail; // |J|, |Q|, escape radius
 uniform float uFar;             // render distance
 uniform int uIters;
 #define TMAX uFar
-int shell(vec3 p) { float d = dot(p, p); return d < 9.0 ? 0 : d < 1600.0 ? 1 : d < 250000.0 ? 2 : 3; }
+int gShell = -1;                // while a normal is measured, all its taps use the same state
+int shell(vec3 p) { float d = dot(p, p); return gShell >= 0 ? gShell : d < 9.0 ? 0 : d < 1600.0 ? 1 : d < 250000.0 ? 2 : 3; }
 const float SMOOTH = ${(form().smooth || 0.16).toFixed(2)};      // smallest relief drawn: about 1 / SMOOTH pixels, everything finer melts into a smooth surface
 const float LEVEL = ${(form().level || 0.14).toFixed(2)};
 ${form().lib || ''}
@@ -768,6 +827,7 @@ vec2 gTone;                     // surface colour coordinates, set by mapTone()
 uniform mat4 uHue[${states()}];           // fold colours from absorbed iterations, linear in p: rgb and coverage
 uniform vec2 uTrap;             // |z| at the bottom and at the rim of a crease
 vec4 gHue;
+vec2 gSkin;                     // mother-of-pearl: phase of the sheen, and how much of it is large enough to be seen
 const vec3 HUES[7] = vec3[7](${HUES.map(c => 'vec3(' + c.map(v => v.toFixed(3)) + ')')});
 // How deep a point lies in the crease made by the latest fold: 1 at the bottom, 0 on the ridges.
 float crease(vec3 z) { return ${form().crease ? form().crease : '1.0 - smoothstep(uTrap.x, uTrap.y, length(z))'}; }
@@ -782,7 +842,7 @@ float strength(int fold) { return max(0.30, 0.94 * pow(0.70, float(fold - 1))); 
 // afar and weigh the most; finer ones only add nuance inside it, once they are larger than a
 // few pixels. So a red valley is still that red valley when you are standing in it.
 vec2 tone(vec3 z) {
-  float r = length(z) + 1e-6; vec3 q = z / r;
+  ${form().glslTint || ''}float r = length(z) + 1e-6; vec3 q = z / r;
   return vec2(min(r / ${form().span.toFixed(2)}, 1.6) - uMean, 1.6 * q.x * q.y + 0.8 * q.z * abs(q.z));
 }
 
@@ -793,7 +853,7 @@ ${['map', 'mapTone'].map(name => `float ${name}${form().twin ? '1(vec3 p, float 
   int s = shell(p)${form().twin ? ' + o' : ''}; vec3 z = uZ[s] + uJ[s] * p, c = uC + uQ * p;
   float dr = uDr[s], eta = uEta, r = length(z), stop = SMOOTH / eps, was = dr, lv = 0.0, fx = 0.0, aux = 0.0; vec3 zo = z;${form().init || ''}${name === 'map' ? '' : '\n  gTone = uToneA[s] + vec2(dot(uToneX[s], p), dot(uToneY[s], p)); gHue = uHue[s] * vec4(p, 1.0);'}
   for (int i = 0; i < ${Math.max(48, form().iters || 0)}; i++) {
-    if (i >= uIters || r > uBail || dr > stop) break;${name === 'map' ? '' : '\n    float seen = clamp(1.0 - 0.5 * log2(dr * eps * 24.0), 0.0, 1.0); int fold = int(uFold[s]) + i;\n    gTone += tone(z) * max(0.08, pow(0.56, uFold[s] + float(i))) * seen;\n    if (fold > 0) gHue = mix(gHue, vec4(spectrum(' + (form().tint === 'scale' ? 'mod((log(dr) + uDepth.x) / uDepth.y + 7.0, 7.0)' : 'float((fold - 1) % 7)') + '), 1.0), crease(z) * strength(fold) * seen);'}
+    if (i >= uIters || r > uBail || dr > stop) break;${name === 'map' ? '' : '\n    float seen = clamp(1.0 - 0.5 * log2(dr * eps * 24.0), 0.0, 1.0); int fold = int(uFold[s]) + i;\n    ' + (form().enter ? 'if (fold > 0) ' : '') + 'gTone += tone(z) * max(0.08, pow(0.56, uFold[s] + float(i))) * seen;\n    if (fold > 0) gHue = mix(gHue, vec4(spectrum(' + (form().tint === 'scale' ? 'mod((log(dr) + uDepth.x) / uDepth.y + 7.0, 7.0)' : 'float((fold - 1) % 7)') + '), 1.0), crease(z) * strength(fold) * seen);'}
     was = dr; zo = z;
     ${form().glsl}${name === 'map' ? '' : form().glslTone || ''}
     r = length(z);
@@ -802,7 +862,7 @@ ${['map', 'mapTone'].map(name => `float ${name}${form().twin ? '1(vec3 p, float 
   // as the surface. One whole iteration of z^n equals a factor n in log |z|, so this is seamless.
   // Structures made of folds use fx (0 to 1) to close their newest holes gradually instead.
   if (dr > stop) { fx = clamp(log(dr / stop) / max(log(dr / was), 1e-4), 0.0, 1.0); lv = LEVEL * pow(${(form().degree || 8).toFixed(1)}, fx); }
-  return min(${form().glslDE}, s ${form().twin ? '% 4 ' : ''}== 0 ? 4.0 : 1e5);
+${name === 'map' || !form().skin ? '' : '  gSkin = vec2((log(dr) + uDepth.x) / (7.0 * uDepth.y) * 6.28319 * ' + form().skin.toFixed(1) + ', clamp(1.0 - 0.5 * log2(dr * eps * 5.0), 0.0, 1.0));\n'}  return min(${form().glslDE}, s ${form().twin ? '% 4 ' : ''}== 0 ? 4.0 : 1e5);
 }`).join('\n')}
 ${form().twin ? TWIN : ''}
 `;
@@ -913,12 +973,12 @@ ${sceneGLSL()}
 ${LIGHT}
 // Normal by finite differences, four taps on a tetrahedron. The same taps gather the colour.
 vec3 surface(vec3 p, float e, out vec2 q, out vec4 h) {
-  vec3 n = vec3(0.0); q = vec2(0.0); h = vec4(0.0);
+  vec3 n = vec3(0.0); q = vec2(0.0); h = vec4(0.0); gShell = shell(p);
   for (int i = 0; i < 4; i++) {            // a loop keeps the function inlined once: faster shaders
     vec3 k = 1.0 - 2.0 * vec3(((i + 3) >> 1) & 1, (i >> 1) & 1, i & 1);
     n += k * mapTone(p + k * e, e); q += gTone * 0.25; h += gHue * 0.25;
   }
-  return normalize(n + 1e-12);
+  gShell = -1; return normalize(n + 1e-12);
 }
 
 // Far away, detail up to two and a half pixels is left out: calmer to look at and faster.
@@ -928,13 +988,13 @@ float lod(float t) { return ${(form().grain || 1).toFixed(1)} * (uRich > 0 ? 0.7
 // an ever coarser version of the fractal: fewer iterations and longer strides.
 float shadow(vec3 p, vec3 l, float eps) {
   float res = 1.0, t = eps * 8.0, last = 1e9;
-  for (int i = 0; i < 40; i++) {
-    if (i >= uShadow || t > (uRich > 0 ? 9.0 : 2.5)) break;
-    float d = max(map(p + l * t, max(eps * 2.0, t * 0.05)), 0.0);
-    float y = d * d / (2.0 * last), near = sqrt(max(d * d - y * y, 0.0));   // closest pass between two steps: no banding
-    res = min(res, 12.0 * near / max(t - y, 1e-4)); last = max(d, 1e-6);
+  for (int i = 0; i < ${form().thin ? 110 : 40}; i++) {
+    if (i >= uShadow${form().thin ? ' * 11 / 4' : ''} || t > (uRich > 0 ? 9.0 : 2.5)) break;
+    float d = max(map(p + l * t, max(eps * 2.0, t * ${form().thin ? '0.012' : '0.05'})), 0.0);
+${form().thin ? '    res = min(res, 34.0 * d / t);' : `    float y = d * d / (2.0 * last), near = sqrt(max(d * d - y * y, 0.0));   // closest pass between two steps: no banding
+    res = min(res, 12.0 * near / max(t - y, 1e-4)); last = max(d, 1e-6);`}
     if (res < 0.02) break;
-    t += clamp(d * STRIDE, 0.010 + t * 0.12, 0.6);
+    t += clamp(d * STRIDE, ${form().thin ? '0.004 + t * 0.022' : '0.010 + t * 0.12'}, 0.6);
   }
   res = clamp(res, 0.0, 1.0); return res * res * (3.0 - 2.0 * res);
 }
@@ -944,7 +1004,7 @@ float shadow(vec3 p, vec3 l, float eps) {
 float haze(float t) { float l = log(1.0 + t * 0.125); return exp(-l * l * mix(0.16, 0.11, uPaper) * ${(form().haze || 1).toFixed(2)}) * (1.0 - smoothstep(0.55, 1.0, t / uFar)); }
 
 vec3 shade(vec3 p, vec3 rd, float t, float eps) {
-  vec2 q; vec4 folds; vec3 n = surface(p, eps * ${form().smooth < .16 ? '4.0' : '2.2'}, q, folds);
+  vec2 q; vec4 folds; vec3 n = surface(p, eps * ${form().smooth < .16 ? '4.0' : '2.2'}, q, folds);${form().skin ? ' vec2 sheen = gSkin;' : ''}
 
   // Contact shadows at four sizes. They depend on the shape only, never on how the ray got here.
   float h = 0.012 * t, ao = 0.0;
@@ -980,7 +1040,12 @@ vec3 shade(vec3 p, vec3 rd, float t, float eps) {
     alb = mix(alb, mix(uLook[0] * 0.8, c, clamp(folds.a * 1.15, 0.0, 1.0)), uRainbow);
   }
 
-  float key = 1.0;
+${form().skin ? `  // Mother-of-pearl: rings of colour that follow how strongly the pattern is magnified at this place.
+  // That is a property of the place alone, and it runs on without a seam from pearl to pearl.
+  vec3 ring = 0.5 + 0.5 * cos(sheen.x - vec3(0.0, 2.094, 4.189)); ring *= ring;
+  vec3 pearl = uRainbow > 0.0 ? spectrum(mod(sheen.x * 1.11408, 7.0)) : (uLook[1] * ring.x + uLook[2] * ring.y + uLook[3] * ring.z) / (ring.x + ring.y + ring.z);
+  alb = mix(alb, mix(uLook[0], pearl, uRainbow > 0.0 ? 0.85 : 0.70), 0.9 * sheen.y);
+` : ''}  float key = 1.0;
   if (dot(n, uSun) > 0.0) {
     ${form().shadow === false ? 'key = 0.25 + 0.75 * ao;' : 'float dim = smoothstep(20.0, 60.0, t); if (uShadow > 0 && dim < 1.0) key = shadow(p, uSun, eps); key = mix(key, 0.30 + 0.70 * ao, dim);'}
     float pb = max(dot(-p, uSun), 0.0), pd = length(p + uSun * pb);         // the person's shadow
@@ -988,7 +1053,12 @@ vec3 shade(vec3 p, vec3 rd, float t, float eps) {
     key = (uRich > 0 ? 0.10 + 0.90 * key : key) * line;      // longer shadows, but never pitch black
   }
   vec3 col = light(alb, n, rd, key, ao, 0.10);
-  // A little light from the opening ahead.
+${form().skin ? `  // Lustre: thin layers reflect a different colour at every angle, and the sun as a soft spot.
+  float facing = max(dot(n, -rd), 0.0), rim = (1.0 - facing) * (1.0 - facing);
+  vec3 film = 0.5 + 0.5 * cos(7.0 * facing + sheen.x - vec3(0.0, 2.094, 4.189));
+  col += (0.05 + 0.55 * rim) * film * ao * (0.35 + 0.65 * key) * mix(0.55, 0.9, uPaper);
+  float spot = max(dot(reflect(rd, n), uSun), 0.0); col += key * (0.40 * pow(spot, 90.0) + 0.05 * pow(spot, 8.0)) * vec3(1.0, 0.95, 0.88);
+` : ''}  // A little light from the opening ahead.
   vec3 l = uBeacon - p; float d2 = dot(l, l);
   col += alb * uLook[6] * max(dot(n, l) / sqrt(d2), 0.0) * ao * 0.35 * uGuide / (1.0 + d2 * 5.0);
   return mix(background(rd), col, haze(t));                     // distance haze
@@ -1296,6 +1366,7 @@ const LOOKS = [
   { name: 'CORAL', paper: 1, sky: ['#f3d2c6', '#f4e3de'], colors: [[.86, .70, .60], [.78, .13, .10], [.70, .08, .26], [.86, .44, .10], [1.95, 1.62, 1.55], [1.90, 1.42, 1.30], [.10, .55, .60], [.02, .22, .30]] },
   { name: 'GILT', paper: 0, colors: [[.30, .19, .10], [.85, .46, .08], [.66, .17, .05], [.03, .34, .24], [.016, .010, .008], [.050, .026, .014], [.40, .85, 1.0], [.80, .84, .88]] },
   { name: 'BONE', paper: 0, wisps: .55, colors: [[.46, .42, .37], [.44, .37, .23], [.38, .32, .37], [.46, .41, .33], [.018, .012, .050], [.040, .026, .110], [1.0, .55, .18], [.90, .16, .04]] },
+  { name: 'NACRE', paper: 0, wisps: .35, colors: [[.50, .42, .39], [.60, .12, .28], [.66, .32, .07], [.05, .32, .42], [.010, .012, .040], [.050, .028, .105], [.35, .95, .90], [.92, .30, .06]] },
 ];
 /* The light that comes out of the tone mapper as this screen colour (POST, run backwards). */
 const RRT = new THREE.Matrix3().set(.59719, .35458, .04823, .07600, .90834, .01566, .02840, .13383, .83777).invert();
@@ -1374,7 +1445,7 @@ const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
 const g = {                      // game state
   mode: 'title', L: 0, v: 1, time: 0, travel: 0,      // L = ln(magnification)
   vx: 0, vy: 0, yaw: 0, pitch: 0, bank: 0, boost: 0, brake: 0,
-  hull: 1, energy: 1, energyLock: false, score: 0, mult: 1, safe: 0, orbit: 0, tumble: 0, dive: 0, lean: 0,
+  hull: 1, energy: 1, energyLock: false, score: 0, mult: 1, safe: 0, orbit: 0, tumble: 0, brave: 0, press: 0, contact: -1, hits: 0, dive: 0, lean: 0,
   free: false, hover: 0, pace: 0, tx: 0, ty: 0, zoom: 0,      // explore mode: blend, speed, pending turn and zoom
   hit: 0, flash: 0, shake: 0, near: 1, ahead: 3, reach: 3, idle: 9, pull: 0, fit: 1, best: +store.get('best', 0) || 0, decade: 0,
 };
@@ -1417,7 +1488,7 @@ function mapJS(x, y, z, eps = .002) {
   }
   let dr = W.dr, r = Math.hypot(tz[0], tz[1], tz[2]); aux.sum = 0;
   for (let i = 0; i < iters && r <= bail && dr <= 2 / eps; i++) {
-    aux.dr = dr; dr = dr * S.js(tz, tc, tz, W.q) + (S.fixed ? 0 : W.eta);
+    aux.dr = dr; dr = dr * S.js(tz, tc, tz, W.q, W.folded + i) + (S.fixed ? 0 : W.eta);
     r = Math.hypot(tz[0], tz[1], tz[2]);
   }
   return Math.min(S.jsDE(r, dr, tz, tc, W.eta), 4);         // the exact set: at most a pixel or so inside the smooth surface that is drawn
@@ -1430,7 +1501,7 @@ function gradJS(e = .01) {
 const ray = { t: 0, room: 0 };
 function castJS(dx, dy, dz, far = 12, ox = 0, oy = 0, oz = 0) {
   let t = .02, room = 1;
-  for (let i = 0; i < 60 && t < far; i++) {
+  for (let i = 0, n = form().lure ? 160 : 60; i < n && t < far; i++) {
     const d = mapJS(ox + dx * t, oy + dy * t, oz + dz * t, .004 * t + .001);
     if (d < .006 * t + .002) break;
     if (t < ray.t * .8) room = Math.min(room, d * 4);
@@ -1441,6 +1512,7 @@ function castJS(dx, dy, dz, far = 12, ox = 0, oy = 0, oz = 0) {
 
 /* Mirror of GLSL tone(). */
 const toneJS = z => {
+  if (form().tintJS) return form().tintJS(z);
   const r = Math.hypot(...z) + 1e-6;
   return [Math.min(r / form().span, 1.6) - U.uMean.value, (1.6 * z[0] * z[1] + .8 * z[2] * Math.abs(z[2])) / (r * r)];
 };
@@ -1454,7 +1526,7 @@ function calibrateTone() {
     const t = castJS(d[0] / l, d[1] / l, d[2] / l); if (t > 11) continue;
     const z = [0, 1, 2].map(r => W.Z[r] + W.J[r][r] * d[r] / l * t), c = [...z];
     let dr = W.dr;
-    for (let i = 0; i < 9 && dr < 300; i++) { sum += toneJS(z)[0]; n++; const r = Math.hypot(...z); if (i && r < form().bail) radii.push(r); const k = form().js(z, c, z, W.q); if (k > 1) growth.push(Math.log(k)); dr = dr * k + (form().fixed ? 0 : W.eta); }
+    for (let i = 0; i < 9 && dr < 300; i++) { if (i || !form().enter) { sum += toneJS(z)[0]; n++; } const r = Math.hypot(...z); if (i && r < form().bail) radii.push(r); const k = form().js(z, c, z, W.q, i); if (k > 1) growth.push(Math.log(k)); dr = dr * k + (form().fixed ? 0 : W.eta); }
   }
   growth.sort((a, b) => a - b); U.uDepth.value.y = growth[growth.length >> 1] || 1;
   U.uMean.value = n ? sum / n : .5;
@@ -1507,22 +1579,23 @@ function relaxStretch(dL) {
    visible neighbourhood. J comes from central differences, so this works for any F. */
 const PROBES = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1], [1, 1, -1], [1, -1, 1], [-1, 1, 1]].flatMap(v => {
   const l = Math.hypot(...v), a = v.map(x => x / l); return [a, a.map(x => -x)]; });
-const F = (p, S) => {
+const F = (p, S, n) => {
   const out = [0, 0, 0], z = [0, 0, 0], c = [0, 0, 0];
   for (let r = 0; r < 3; r++) {
     z[r] = S.Z[r] + S.J[0][r] * p[0] + S.J[1][r] * p[1] + S.J[2][r] * p[2];
     c[r] = W.C[r] + W.Q[0][r] * p[0] + W.Q[1][r] * p[1] + W.Q[2][r] * p[2];
   }
-  form().js(z, c, out, W.q); return out;
+  form().js(z, c, out, W.q, n, S.Z); return out;
 };
 /* One more iteration for the state S as a linear map, or null if F bends space (or colour)
    by more than tol across the neighbourhood. */
 function linearise(S, tol, reach = REACH) {
-  const h = .01, Z = F([0, 0, 0], S), ends = [[h, 0, 0], [0, h, 0], [0, 0, h]].map(e => [e, e.map(x => -x)]);
-  if (form().js([...S.Z], W.C, [0, 0, 0], W.q) === 1) return null; // the orbit has arrived: nothing left to absorb
+  const at = W.above.indexOf(S), index = at < 0 ? W.folded : W.folded - W.above.length + at;
+  const h = .01, Z = F([0, 0, 0], S, index), ends = [[h, 0, 0], [0, h, 0], [0, 0, h]].map(e => [e, e.map(x => -x)]);
+  if (form().js([...S.Z], W.C, [0, 0, 0], W.q, index) === 1) return null; // the orbit has arrived: nothing left to absorb
   if (Math.hypot(...Z) > form().bail * .6) return null;           // the orbit escapes: nothing to absorb
   const slope = f => ends.map(([a, b]) => { const u = f(a), v = f(b); return u.map((x, r) => (x - v[r]) / (2 * h)); });
-  const at = W.above.indexOf(S), index = at < 0 ? W.folded : W.folded - W.above.length + at, weight = Math.max(.08, Math.pow(.56, index));
+  const weight = index || !form().enter ? Math.max(.08, Math.pow(.56, index)) : 0;
   // What this iteration adds to the colour: its two tones, and its fold colour laid over the earlier ones.
   const f = form().tint === 'scale' ? (((Math.log(norm3(S.J)) + g.L - Math.log(form().start.size)) / U.uDepth.value.y) % 7 + 7) % 7 : (index - 1) % 7;
   const hue = index > 0 ? [...spectrumJS(f), 1] : null, strength = Math.max(.30, .94 * Math.pow(.70, index - 1));
@@ -1531,11 +1604,11 @@ function linearise(S, tol, reach = REACH) {
     const under = k => S.tA[k] + S.tG[k][0] * p[0] + S.tG[k][1] * p[1] + S.tG[k][2] * p[2];
     return [...toneJS(z).map(v => v * weight), ...[0, 1, 2, 3].map(k => a ? a * (hue[k] - under(k + 2)) : 0)];
   };
-  const J = slope(p => F(p, S)), t0 = tone([0, 0, 0]), t1 = slope(tone);     // tone includes its weight
+  const J = slope(p => F(p, S, index)), t0 = tone([0, 0, 0]), t1 = slope(tone);     // tone includes its weight
   if (tol < 1) {
     const size = norm3(J) * reach;
     for (const d of PROBES) {
-      const p = d.map(x => x * reach), y = F(p, S), c = tone(p);
+      const p = d.map(x => x * reach), y = F(p, S, index), c = tone(p);
       for (let r = 0; r < 3; r++) if (Math.abs(y[r] - Z[r] - J[0][r] * p[0] - J[1][r] * p[1] - J[2][r] * p[2]) > size * tol) return null;
       for (let k = 0; k < 6; k++) if (Math.abs(c[k] - t0[k] - t1[0][k] * p[0] - t1[1][k] * p[1] - t1[2][k] * p[2]) > tol * (k < 2 ? 2.5 : 5)) return null;
     }
@@ -1713,6 +1786,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') $('oSound').click();
 });
 addEventListener('keyup', e => held.delete(e.code));
+const stick = { x: 0, y: 0 }; let touching = matchMedia('(pointer: coarse)').matches;
 let padZoom = 0, dragging = false, lastX = 0, lastY = 0;
 const look = (dx, dy) => { if (g.free) { g.tx += dx * .0022; g.ty += dy * .0022; return; } g.yaw = clamp(g.yaw + dx * .0016, -.6, .6); g.pitch = clamp(g.pitch - dy * .0016, -.5, .5); };
 let lockable = true;
@@ -1725,8 +1799,45 @@ for (const b of document.querySelectorAll('#pads [data-key], #pads [data-zoom]')
   b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(true); });
   b.addEventListener('pointerup', () => press(false)); b.addEventListener('pointercancel', () => press(false));
 }
+/* Touch. A stick appears under the thumb and answers to how far it is pushed. In a fall it may be put
+   down anywhere. Exploring, the left half of the screen flies, the right half turns, and two fingers
+   there shrink and grow. Every finger is followed on its own. */
+const fingers = new Map(), RADIUS = 58;
+function showStick(f) {
+  const s = $('stick'); s.style.display = f ? 'block' : 'none'; if (!f) { stick.x = stick.y = 0; return; }
+  const dx = f.x - f.x0, dy = f.y - f.y0, l = Math.hypot(dx, dy), m = Math.min(1, l / RADIUS), a = m < .12 ? 0 : Math.pow((m - .12) / .88, 1.25);
+  if (l > RADIUS) { f.x0 += dx * (1 - RADIUS / l); f.y0 += dy * (1 - RADIUS / l); }      // the stick follows a thumb that wanders off
+  stick.x = l ? dx / l * a : 0; stick.y = l ? -dy / l * a : 0;
+  s.style.transform = 'translate(' + f.x0 + 'px,' + f.y0 + 'px)'; s.firstElementChild.style.transform = 'translate(' + (f.x - f.x0) + 'px,' + (f.y - f.y0) + 'px)';
+}
+const role = r => [...fingers.values()].filter(f => f.role === r);
+function liftAll() { fingers.clear(); showStick(null); }
+function noteTouch() { if (!touching) { touching = true; document.documentElement.classList.add('touch'); } }
+if (touching) document.documentElement.classList.add('touch');
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch') noteTouch(); }, true);
 canvas.addEventListener('pointerdown', e => {
-  if (g.mode !== 'playing') return;
+  if (e.pointerType !== 'touch' || g.mode !== 'playing') return;
+  e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch { /* the finger is gone already */ }
+  const f = { t: e.timeStamp, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, role: !role('stick').length && (!g.free || e.clientX < innerWidth * .5) ? 'stick' : 'look' };
+  // Two fingers put down close together are a pinch, also across the middle of the screen.
+  const mate = g.free && [...fingers.values()].find(o => f.t - o.t < 250 && Math.hypot(o.x - f.x, o.y - f.y) < 200 && Math.hypot(o.x - o.x0, o.y - o.y0) < 14);
+  if (mate) { mate.role = f.role = 'look'; showStick(null); }
+  fingers.set(e.pointerId, f); if (f.role === 'stick') showStick(f);
+});
+addEventListener('pointermove', e => {
+  const f = fingers.get(e.pointerId); if (!f) return;
+  if (f.role === 'stick') { f.x = e.clientX; f.y = e.clientY; showStick(f); return; }
+  const others = role('look'), gap = () => Math.hypot(others[0].x - others[1].x, others[0].y - others[1].y), before = others.length > 1 ? gap() : 0, dx = e.clientX - f.x, dy = e.clientY - f.y;
+  f.x = e.clientX; f.y = e.clientY;
+  if (before) { if (g.free) g.zoom = clamp(g.zoom + Math.log(Math.max(gap(), 20) / Math.max(before, 20)) * 1.6, -1.2, 1.2); return; }
+  const k = 1150 / Math.min(innerWidth, innerHeight, 800); look(dx * k, dy * k);      // a thumb's width turns you as far on every screen
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) addEventListener(type, e => { const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); if (f.role === 'stick') showStick(null); });
+for (const type of ['contextmenu', 'gesturestart', 'selectstart']) addEventListener(type, e => { if (touching && !document.body.classList.contains('editing')) e.preventDefault(); });
+$('padMode').addEventListener('click', () => { liftAll(); setFree(!g.free); });
+
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch' || g.mode !== 'playing') return;
   dragging = true; lastX = e.clientX; lastY = e.clientY;
   if (e.pointerType === 'mouse') lockPointer();
 });
@@ -1739,7 +1850,7 @@ addEventListener('pointermove', e => {
   else if (dragging) { look(e.clientX - lastX, e.clientY - lastY); lastX = e.clientX; lastY = e.clientY; }
 });
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && g.mode === 'playing') pause(); });
-addEventListener('blur', () => { held.clear(); padZoom = 0; if (g.mode === 'playing') pause(); });
+addEventListener('blur', () => { held.clear(); padZoom = 0; liftAll(); if (g.mode === 'playing') pause(); });
 
 /* =====================================================================================
    FLOW AND UI
@@ -1754,7 +1865,8 @@ const KEYS = {
   fall: [['WASD', 'steer'], ['Mouse', 'look'], ['Shift', 'boost'], ['Space', 'brake'], ['E', 'explore instead'], ['P', 'pause']],
   free: [['WASD', 'fly'], ['Mouse', 'turn'], ['Space / C', 'up, down'], ['Scroll', 'shrink, grow'], ['Shift', 'fast'], ['E', 'fall instead'], ['P', 'pause']],
 };
-const keysHTML = () => KEYS[g.free ? 'free' : 'fall'].map(([k, v]) => '<span><b>' + k + '</b> ' + v + '</span>').join(' &nbsp; ');
+const touchHTML = () => g.free ? '<b>Left thumb</b> fly &nbsp; <b>Right thumb</b> turn<br><b>Two fingers</b> shrink, grow' : '<b>Drag anywhere</b> to steer';
+const keysHTML = () => touching ? touchHTML() : KEYS[g.free ? 'free' : 'fall'].map(([k, v]) => '<span><b>' + k + '</b> ' + v + '</span>').join(' &nbsp; ');
 /* Fall or explore. Switching keeps the place, the scale and the speed. */
 function setFree(on) {
   g.free = on; document.documentElement.classList.toggle('free', on); vel.copy(fwd).multiplyScalar(on ? Math.min(g.v, 1) : 0); g.zoom = g.tx = g.ty = 0;
@@ -1766,7 +1878,7 @@ function begin(free) {
   if (g.mode !== 'paused') {
     Object.assign(g, { v: .8, vx: 0, vy: 0, yaw: 0, pitch: 0, bank: 0, boost: 0, brake: 0, hull: 1, energy: 1,
       energyLock: false, score: 0, mult: 1, safe: 0, hit: 0, flash: 0, shake: 0, decade: 1 });
-    spawn(); g.dive++; U.uFade.value = 0;
+    knock.set(0, 0, 0); g.tumble = g.press = g.hits = 0; g.contact = -1; spawn(); g.dive++; U.uFade.value = 0;
   }
   setMode('playing'); if (!!free !== g.free) setFree(!!free); else hint();
 }
@@ -1775,10 +1887,12 @@ function home() { setMode('title'); panel('EVENT HORIZON', form().about || '', '
 /* Choosing a world shows it at once; from a paused flight it leaves that flight. */
 function pickWorld(i) { if (g.mode !== 'title') { g.free = false; document.documentElement.classList.remove('free'); setMode('title'); } enterWorld(i); home(); }
 function pause() {
+  liftAll(); held.clear(); padZoom = 0;
   setMode('paused'); panel('PAUSED', form().name + ', zoom ' + zoomText(), 'RESUME'); $('keys').innerHTML = keysHTML().replace('</b> pause', '</b> resume');
   if (document.pointerLockElement) document.exitPointerLock();
 }
 function die() {
+  liftAll();
   const s = Math.floor(g.score), record = s > g.best;
   if (record) { g.best = s; store.set('best', s); }
   setMode('over');
@@ -1787,7 +1901,7 @@ function die() {
 }
 let noteUntil = 0;
 function note(html, time = 2.2) { $('note').innerHTML = html; noteUntil = g.time + time; }
-const hint = () => note(matchMedia('(pointer: coarse)').matches ? 'Drag to ' + (g.free ? 'turn' : 'steer') : keysHTML() + (lockable ? '' : '<br>Click the picture to look around with the mouse'), 8);
+const hint = () => note(touching ? touchHTML() : keysHTML() + (lockable ? '' : '<br>Click the picture to look around with the mouse'), 8);
 
 $('go').addEventListener('click', () => begin(g.mode === 'paused' ? g.free : false));
 $('roam').addEventListener('click', () => begin(true));
@@ -1878,6 +1992,11 @@ let score0 = 0;                  // quality of the current guidance target
 /* 1 where the fractal's detail is round, towards 0 where the formula has stretched it into
    streaks. Measured on the full derivative of the orbit, down to detail 1/40 of the body. */
 function roundness(x, y, z) {
+  if (form().lure) {                     // how fine the detail is there: bare pearl is nothing to fly to
+    const v = [0, 1, 2].map(r => W.Z[r] + W.J[0][r] * x + W.J[1][r] * y + W.J[2][r] * z), out = [0, 0, 0]; let dr = W.dr;
+    for (let i = 0, k; i < 40 && dr < 60; i++) { k = form().js(v, v, out, W.q, W.folded + i); if (k === 1) break; dr *= k; v[0] = out[0]; v[1] = out[1]; v[2] = out[2]; }
+    return clamp(Math.log(Math.max(dr, 1)) / 3, .03, 1);
+  }
   if (!form().stretches) return 1;
   if (form().twin) {                     // how much both butterflies have to show there
     const p = [x, y, z]; let worth = 1;
@@ -1941,11 +2060,11 @@ function follow(dt) { tmp.copy(target).normalize(); aim.lerp(tmp, 1 - Math.exp(-
 /* Glide: as a wall comes closer, the part of a movement that points into it is turned along it.
    This starts well before contact and keeps most of the speed, so nothing ever bounces. */
 const wall = vec3();
-function glide(v, near, strength = 1) {
-  if (near > .4) return v;
+function glide(v, near, strength = 1, range = .4) {
+  if (near > range) return v;
   wall.set(...gradJS(Math.max(.012, near * .5)));
   const into = -v.dot(wall); if (into <= 0) return v;
-  const x = clamp((.4 - near) / (.4 - BODY * 1.6), 0, 1), k = x * x * (3 - 2 * x) * strength, before = v.length();
+  const x = clamp((range - near) / (range - BODY * 1.6), 0, 1), k = x * x * (3 - 2 * x) * strength, before = v.length();
   v.addScaledVector(wall, into * k); const after = v.length();
   return after > 1e-6 ? v.multiplyScalar(Math.min(before / after, 1 + .5 * k)) : v;
 }
@@ -1958,16 +2077,36 @@ function crumb() {
   if (g.near > BODY * 3 && (!last || g.L - last.L > .25)) { W.trail.push({ p: [0, 0, 0], L: g.L }); if (W.trail.length > 600) W.trail.shift(); }
 }
 
-function crash() {
-  if (g.safe <= 0 && g.mode === 'playing') {                 // a scrape: it costs shield, not speed
-    const force = clamp(.35 + g.v * .10, .4, 1);
-    g.hull -= .12 * force; g.hit = .35 * force; g.flash = .5 * force; g.shake = .45 * force; U.uSeed.value = Math.random() * 50;
-    audio.crunch(force * .6); g.safe = 1.1;
+/* What is solid is the whole person: chest, head, hands and boots. Returns how far the nearest of them
+   is from the surface, below 0 inside it; touch.n points away from the surface there. */
+const LIMBS = [0, 1, 3, 9, 11, 21, 23], touch = { n: vec3() }, knock = vec3();
+function contact() {
+  if (g.near > .16) return g.near;
+  let d = g.near - BODY, x = 0, y = 0, z = 0;
+  for (const i of LIMBS) { const b = U.uBones.value[i], c = mapJS(b.x, b.y, b.z) - b.w; if (c < d) { d = c; x = b.x; y = b.y; z = b.z; } }
+  if (d < .004) { const e = .006; touch.n.set(mapJS(x + e, y, z) - mapJS(x - e, y, z), mapJS(x, y + e, z) - mapJS(x, y - e, z), mapJS(x, y, z + e) - mapJS(x, y, z - e)); if (touch.n.length() < 1e-9) touch.n.copy(fwd).negate(); touch.n.normalize(); }
+  return d;
+}
+const buzz = ms => { if (touching) navigator.vibrate?.(ms); };
+/* Free of the surface again, without changing size. */
+function pushOut(d) {
+  for (let i = 0; i < 5 && d < .001; i++) { const a = Math.min(.04, .003 - d); advance(touch.n.x * a, touch.n.y * a, touch.n.z * a, 1); g.near = mapJS(0, 0, 0); d = contact(); }
+  return d;
+}
+
+function crash(d) {
+  // How squarely: 0 along the wall, 1 straight into it. A scrape costs little, a head-on hit a lot.
+  const n = touch.n, into = clamp(-step.dot(n) / (step.length() + 1e-9), 0, 1);
+  if (g.safe <= 0 && g.mode === 'playing') {
+    const force = clamp(into * (.45 + g.v * .22), .10, 1);
+    g.hull -= .20 * force; g.hit = .55 * force; g.flash = .6 * force; g.shake = .35 + .55 * force; U.uSeed.value = Math.random() * 50; g.hits++;
+    if (force > .45) g.tumble = 1;
+    audio.crunch(.25 + force * .6); buzz(15 + 70 * force); g.safe = .5;
   }
-  g.v *= .93;
-  // Ease off the surface and shrink a little, which makes the gap grow.
-  for (let i = 0; i < 6 && g.near < BODY * 1.4; i++) { const n = gradJS(.02), a = BODY * 1.5 - g.near; advance(n[0] * a, n[1] * a, n[2] * a, .97); g.near = mapJS(0, 0, 0); }
-  if (g.near < BODY * .5) rescue();                          // wedged
+  // Bounce: thrown off the wall, slower, and heading along it.
+  knock.copy(n).multiplyScalar(.35 + 1.1 * into * Math.min(g.v, 2)); fwd.addScaledVector(n, into * 1.15).normalize(); g.v *= 1 - .5 * into;
+  g.vx -= Math.min(0, right.dot(n) * g.vx) * right.dot(n); g.vy -= Math.min(0, up.dot(n) * g.vy) * up.dot(n);
+  if (pushOut(d) < -.02) rescue();                           // wedged
   absorb();
 }
 
@@ -1976,7 +2115,7 @@ function crash() {
    Nothing changes scale or shape unless you move or scroll. */
 const vel = vec3(), want = vec3();
 function explore(dt) {
-  const fast = down('ShiftLeft', 'ShiftRight'), ix = down('KeyD') - down('KeyA'), iy = down('KeyW') - down('KeyS'), iz = down('Space') - down('KeyC');
+  const fast = down('ShiftLeft', 'ShiftRight'), ix = clamp(down('KeyD') - down('KeyA') + stick.x, -1, 1), iy = clamp(down('KeyW') - down('KeyS') + stick.y, -1, 1), iz = down('Space') - down('KeyC');
   g.tx += (down('ArrowRight') - down('ArrowLeft')) * 1.3 * dt; g.ty += (down('ArrowDown') - down('ArrowUp')) * 1.1 * dt;
   g.idle = Math.abs(g.tx) + Math.abs(g.ty) > .002 ? 0 : g.idle + dt;          // time since you last turned
   const ease = 1 - Math.exp(-16 * dt), wx = g.tx * ease, wy = g.ty * ease;
@@ -1997,7 +2136,7 @@ function explore(dt) {
     want.addScaledVector(aim, .8 * help);
     fwd.addScaledVector(aim, (g.ahead > 11 ? 1.4 : .75) * help * clamp(g.idle - .25, 0, 1) * dt).normalize(); right.crossVectors(fwd, up).normalize(); up.crossVectors(right, fwd);
   }
-  if (push) glide(want.normalize().multiplyScalar(1.15 * (1 + 1.5 * fast)), g.near, .85);
+  if (push) glide(want.normalize().multiplyScalar(1.15 * (1 + 1.5 * fast) * Math.min(1, Math.hypot(ix, iy, iz))), g.near, .5, .13);
   vel.lerp(want, 1 - Math.exp(-(push ? 3 : 2.4) * dt)); if (!push && vel.length() < .004) vel.set(0, 0, 0);
   g.pace = vel.length(); g.v = g.pace; g.boost = damp(g.boost, fast && push ? .55 : 0, 4, dt); g.brake = 0; g.travel += g.pace * dt;
 
@@ -2005,7 +2144,10 @@ function explore(dt) {
   // Heading in, you keep shrinking towards what lies ahead; you only grow by yourself on the way out.
   g.ahead = castJS(fwd.x, fwd.y, fwd.z); g.reach = Math.exp(damp(Math.log(g.reach), Math.log(g.ahead), g.ahead < g.reach ? 7 : 2.5, dt));
   const inward = iy > 0 && g.reach < 9;
-  const goalPull = g.near < .22 ? Math.min(2.2, Math.log(.22 / Math.max(g.near, 1e-4))) : g.near > .7 && !inward ? -Math.min(1, Math.log(g.near / .7)) : 0;
+  // Touching a wall is just that; only leaning on it for a moment makes you sink into its detail.
+  g.press = push && g.contact > 0 ? Math.min(1.2, g.press + dt) : Math.max(0, g.press - 2 * dt); g.contact -= dt;
+  const lean = clamp((g.press - .4) / .4, 0, 1);
+  const goalPull = g.near < .22 ? lean * Math.min(2.2, Math.log(.22 / Math.max(g.near, 1e-4))) : g.near > .7 && !inward ? -Math.min(1, Math.log(g.near / .7)) : 0;
   g.pull = damp(g.pull, Math.max(goalPull, inward ? clamp(.35 * Math.log(AHEAD * .8 / g.reach), 0, .6) : goalPull), 5, dt); const pull = g.pull;
   const turn = Math.abs(g.zoom) < 1e-4 ? g.zoom : g.zoom * (1 - Math.exp(-6 * dt)); g.zoom -= turn;
   // Pushing against a wall counts as moving: you sink into its detail instead of getting stuck.
@@ -2022,10 +2164,11 @@ function explore(dt) {
     if (dL < 0) release(); else absorb();
     anchor();
     g.near = mapJS(0, 0, 0);
-    if (g.near < BODY * 1.4 && !back) {                      // very close: ease off it, keeping the speed along it
-      const w = gradJS(), into = vel.x * w[0] + vel.y * w[1] + vel.z * w[2], out = (BODY * 1.4 - g.near) * .5;
-      if (into < 0) vel.addScaledVector(tmp.set(...w), -into);
-      advance(w[0] * out, w[1] * out, w[2] * out, 1);
+    const d = back ? 1 : contact();
+    if (d < 0) {                                             // contact: one soft thud, then slide along it
+      const into = -vel.dot(touch.n); if (into > 0) vel.addScaledVector(touch.n, into);
+      if (into > .25 && g.contact < -.6) { const f = clamp(into / 2.5, .12, .7); audio.crunch(f * .45); buzz(10 + 30 * f); g.shake = Math.max(g.shake, .55 * f); g.hits++; }
+      g.contact = .15; if (pushOut(d) < -.03) { rescue(); vel.set(0, 0, 0); break; }
     }
   }
   if (form().stretches) relaxStretch(dL);
@@ -2067,13 +2210,13 @@ function simulate(dt) {
 
   let ix = 0, iy = 0, goal;
   if (playing) {
-    ix = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'); iy = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown');
+    ix = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + stick.x; iy = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown') + stick.y;
     const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
     const boosting = down('ShiftLeft', 'ShiftRight'), braking = down('Space') && !g.energyLock && !boosting;
     g.boost = damp(g.boost, boosting, 4, dt); g.brake = damp(g.brake, braking ? 1 : 0, 8, dt);
     g.energy = clamp(g.energy + (braking ? -dt / 2.2 : dt / 7), 0, 1);
     if (g.energy <= 0) g.energyLock = true; else if (g.energy > .25) g.energyLock = false;
-    g.hull = Math.min(1, g.hull + dt * .005);
+    g.hull = Math.min(1, g.hull + dt * .015);
     // Terminal velocity itself keeps rising, so the fall never stops accelerating.
     goal = (1.6 + 1.7 * diff + .002 * g.L) * (1 + .85 * g.boost) * (1 - .62 * g.brake);
   } else { g.boost = damp(g.boost, 0, 3, dt); g.brake = 0; goal = g.mode === 'over' ? .5 : 1.2; }
@@ -2083,16 +2226,18 @@ function simulate(dt) {
 
   // Heading: the player turns; guidance leans gently towards the opening ahead.
   const steer = Math.hypot(ix, iy), open = g.ahead > 11;
+  // Whoever steers is in charge: the help that keeps you off the walls lets go, and comes back after.
+  g.brave = damp(g.brave, playing ? clamp(Math.max(steer * 1.6, Math.hypot(g.yaw, g.pitch) * 2.2), 0, 1) : 0, 6, dt); const care = 1 - .97 * g.brave;
   // Pointing out of the fractal? Then its pull takes over and turns you back towards it.
   const assist = !playing ? 1.6 : open ? 2.2 : steer > .1 ? .15 : .85 - .25 * diff;
   right.crossVectors(fwd, up).normalize();
   fwd.addScaledVector(right, (ix * .85 + g.yaw * .5) * dt).addScaledVector(up, (iy * .85 + g.pitch * .5) * dt);
   fwd.addScaledVector(follow(dt), assist * (score0 < .3 ? 2 : 1) * dt);
-  if (g.near < .4) { side.copy(fwd); fwd.lerp(glide(side, g.near).normalize(), 1 - Math.exp(-3 * dt)); }      // bend away before it gets tight
+  if (g.near < .4) { side.copy(fwd); fwd.lerp(glide(side, g.near).normalize(), (1 - Math.exp(-3 * dt)) * care); }      // bend away before it gets tight
   fwd.normalize();
   up.addScaledVector(right, .10 * dt);                                        // slow corkscrew
   right.crossVectors(fwd, up).normalize(); up.crossVectors(right, fwd);
-  const drag = Math.exp(-4 * dt);
+  const drag = Math.exp(-4 * dt); knock.multiplyScalar(Math.exp(-5 * dt)); if (knock.length() < .01) knock.set(0, 0, 0);
   g.vx = g.vx * drag + ix * 3.4 * dt; g.vy = g.vy * drag + iy * 3.4 * dt;
 
   // Shrink rate. The body scales with the space around it, at a limited pace: falling
@@ -2102,18 +2247,18 @@ function simulate(dt) {
   // It never grows back, so the fall only ever goes deeper; long gaps are crossed faster.
   g.reach = Math.exp(damp(Math.log(g.reach), Math.log(g.ahead), g.ahead < g.reach ? 7 : 2.5, dt));       // without jumps when an edge passes by
   const speed = g.v * clamp(Math.min(g.reach, target.length() * 1.5) / AHEAD, 1, 4);
-  const rate = clamp(g.v * .27 + 1.1 * Math.max(0, Math.log(AHEAD / g.reach)), 0, 1.25) + clamp((.30 - g.near) * 3, 0, .7);
+  const rate = clamp(g.v * .27 + 1.1 * Math.max(0, Math.log(AHEAD / g.reach)), 0, 1.25) + clamp((.30 - g.near) * 3, 0, .7) * care;
   // Out in the open with nothing ahead: hold the scale until guidance finds the fractal again.
   const adrift = g.ahead > 11, L0 = g.L;
   lost = adrift ? lost + dt : 0;
   const n = Math.max(1, Math.ceil(speed * dt / (BODY * .6))), h = dt / n;
   for (let i = 0; i < n; i++) {
     const a = speed * h, f = Math.exp(-(adrift ? 0 : rate) * h);
-    glide(step.copy(fwd).multiplyScalar(a).addScaledVector(right, g.vx * h).addScaledVector(up, g.vy * h), g.near);
+    glide(step.copy(fwd).multiplyScalar(a).addScaledVector(right, g.vx * h).addScaledVector(up, g.vy * h).addScaledVector(knock, h), g.near, care);
     advance(step.x, step.y, step.z, f);
     absorb(); anchor();
     g.near = mapJS(0, 0, 0);
-    if (g.near < BODY) { crash(); break; }
+    const d = contact(); if (d < 0) { crash(d); break; }
   }
   if (form().stretches) relaxStretch(g.L - L0);
   g.travel += speed * dt;
