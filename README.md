@@ -8,9 +8,9 @@ Fall into a three-dimensional fractal, for ever. One HTML file, no build step.
 
 ## What it does
 
-- **Eight worlds**: Mandelbox, Mandelbulb, Menger sponge, Sierpinski tetrahedron, quaternion Julia set, Apollonian caves, and two made for this game:
+- **Eight worlds**: two made for this game, then Mandelbox, Mandelbulb, Menger sponge, Sierpinski tetrahedron, quaternion Julia set and Apollonian caves. The two new ones:
   - **Golden Lace** folds space with the fifteen mirrors of an icosahedron and grows by powers of the golden ratio.
-  - **Gplot** is Hofstadter's butterfly as a solid. Across is the magnetic field, up is the energy, and depth starts from the strength of the crystal's potential, so the forbidden gaps become canyons. The band edges are fitted to computed spectra, and the finer levels are stylised.
+  - **Gplot²** crosses two of Hofstadter's butterflies at right angles. They share the energy axis, each has its own magnetic field, and only what lies in the bands of both is solid, so the forbidden gaps become tunnels. The band edges are fitted to computed spectra, and the finer levels are stylised.
 - **No bottom**: each world is a single structure. Finished iterations are absorbed on the CPU, so the zoom does not run into the limits of floating-point numbers.
 - **Fall or explore**: steer and dodge for a score, or fly freely and stop anywhere.
 - **Your own equations**: click **+ YOUR OWN** and type or paste a formula, LaTeX included. For example:
@@ -31,7 +31,7 @@ z = z^3 - 3z x^2 + z y^2 + z0
 | **Space** | brake | up (**C** down) |
 | **Scroll** | | shrink, grow |
 
-**E** switches between the two, **P** pauses. **F** world, **Q** quality, **G** distance, **L** colours, **T** stars, **V** visor, **M** sound.
+**E** switches between the two, **P** pauses. **F** world, **Q** quality, **G** distance, **L** colours, **T** stars, **V** visor (first person), **M** sound.
 
 ## Run it yourself
 
@@ -45,6 +45,6 @@ Then open http://127.0.0.1:8420/.
 
 ## Credits
 
-The shapes are published mathematics: the Mandelbulb is by Daniel White and Paul Nylander, the Mandelbox by Tom Lowe. Gplot follows the recursion in Douglas Hofstadter's 1976 paper on electrons in a magnetic field; the name is from his book *Gödel, Escher, Bach*. Golden Lace builds on the Mandelbox and on the well-known trick of folding space with the mirrors of a polyhedron. The cubic, quintic, power-nine and (p, q) examples come from the Wikipedia article [Mandelbulb](https://en.wikipedia.org/wiki/Mandelbulb).
+The shapes are published mathematics: the Mandelbulb is by Daniel White and Paul Nylander, the Mandelbox by Tom Lowe. Gplot² follows the recursion in Douglas Hofstadter's 1976 paper on electrons in a magnetic field; the name is from his book *Gödel, Escher, Bach*. Golden Lace builds on the Mandelbox and on the well-known trick of folding space with the mirrors of a polyhedron. The cubic, quintic, power-nine and (p, q) examples come from the Wikipedia article [Mandelbulb](https://en.wikipedia.org/wiki/Mandelbulb).
 
 [MIT License](LICENSE). Borrowed shader code is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
