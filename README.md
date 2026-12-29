@@ -11,8 +11,8 @@ Fall into a three-dimensional fractal, for ever. One HTML file, no build step.
 - **Ten worlds**: Mandelbox, Mandelbulb, Menger sponge, Sierpinski tetrahedron, quaternion Julia set, Apollonian caves, and four more:
   - **Golden Lace** folds space with the fifteen mirrors of an icosahedron and grows by powers of the golden ratio.
   - **Gplot²** crosses two of Hofstadter's butterflies at right angles. They share the energy axis, each has its own magnetic field, and only what lies in the bands of both is solid, so the forbidden gaps become tunnels. The band edges are fitted to computed spectra, and the finer levels are stylised.
-  - **Karst** is a landscape of limestone terraces: a sheet that is folded, tipped over by 45 degrees and folded again, for ever.
-  - **Nacre** is a hall of touching mother-of-pearl spheres and spirals: the limit set of a Kleinian group, turned inside out.
+  - **Karst** is a landscape of limestone terraces, made by folding a sheet, tilting it by 45 degrees and folding it again.
+  - **Nacre** is made of mother-of-pearl spheres that touch, with spirals between them. In maths terms it is the limit set of a Kleinian group, turned inside out.
 - **No bottom**: each world is a single structure. Finished iterations are absorbed on the CPU, so the zoom does not run into the limits of floating-point numbers.
 - **Fall or explore**: steer and dodge for a score, or fly freely and stop anywhere. The walls are solid: hitting one head-on costs far more shield than a scrape.
 - **Virtual reality**: the same worlds, drawn for each eye, right in the browser.
@@ -42,6 +42,7 @@ z = z^3 - 3z x^2 + z y^2 + z0
 
 - **Fall**: drag anywhere to steer; the further you drag, the harder you turn. Hold **BOOST** or **BRAKE** with the other thumb.
 - **Explore**: the left thumb flies, the right thumb turns, two fingers shrink and grow.
+- Phones offer seven of the ten worlds; Mandelbox, Apollonian caves and Gplot² need a larger machine.
 
 ## In VR
 

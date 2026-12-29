@@ -94,6 +94,10 @@ SOFTWARE.
   html.free #right { visibility: hidden; }
   #keys { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 20px; min-height: 18px; }
   body.title #keys, body.over #keys { display: none; }
+  #coffee { display: inline-flex; align-items: center; gap: 9px; margin-top: 14px; padding: 6px 10px; color: var(--ink); font-size: 14px; text-decoration: none; transition: color .15s; }
+  #coffee:hover { color: var(--gold); } #coffee:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  html.touch #coffee { margin-top: 6px; padding: 13px 16px; }
+  #coffee svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.2; }
   /* Your own equation: a sheet at the side, so that the world stays in view. */
   #editor { display: none; position: fixed; left: 0; top: 0; bottom: 0; width: min(480px, 100vw); padding: 28px 30px; z-index: 6; overflow-y: auto; background: rgba(var(--veil), .93); }
   body.editing #editor { display: block; } body.editing #panel { visibility: hidden; }
@@ -122,8 +126,10 @@ SOFTWARE.
     .bar { width: 110px; } .cluster { padding: 10px 12px; } #left { left: 12px; } #right { right: 12px; }
     #opts { left: 12px; right: 12px; top: 10px; justify-content: center; gap: 0 14px; } #note { top: 84px; }
     #worlds button { padding: 7px 10px; } #go, #roam, #vr { min-width: 0; flex: 1 1 150px; padding: 11px 12px; }
+    #worlds, #starts { margin-top: 14px; } html.touch #coffee { margin: 2px 0 -30px; }      /* uses the free strip below, so that the title stays clear of the figure */
   }
-  @media (max-height: 560px) { #worlds, #starts, #keys { margin-top: 10px; } #sub { margin-top: 4px; } #go, #roam, #vr { padding: 7px 18px; } h1 { font-size: 26px; } }
+  @media (pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 560px) { #worlds .desk { display: none; } }
+  @media (max-height: 560px) { #worlds, #starts, #keys { margin-top: 10px; } #coffee, html.touch #coffee { margin-top: 2px; padding-block: 8px; } #sub { margin-top: 4px; } #go, #roam, #vr { padding: 7px 18px; } h1 { font-size: 26px; } }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js" } }
@@ -153,6 +159,7 @@ SOFTWARE.
     <button id="vr" hidden><b>ENTER VR</b><span>put on your headset</span></button>
   </div>
   <div id="keys"></div>
+  <a id="coffee" href="https://buymeacoffee.com/mandelbulb" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6.5h9v4a3 3 0 0 1-3 3h-3a3 3 0 0 1-3-3zM11.5 7.5h1a1.75 1.75 0 0 1 0 3.5h-1M5.5 4.5v-2M8.5 4.5v-2"/></svg>BUY ME A COFFEE</a>
 </div>
 
 <form id="editor" autocomplete="off">
@@ -225,6 +232,7 @@ const AHEAD = 3.2;              // the body shrinks to keep the ground about thi
      jsDE   : (r, dr) => distance
      crease, creaseJS : optional; where a level shows its own colour (0..1), else near the middle
      fine  : optional; |J| below which an iteration is absorbed in any case (default FINE)
+     desk  : optional; not offered on phones, where it is too heavy
      careful : optional; below 1 for distances that can be too long: how much of them the prepass trusts
      worth : optional; 0..1, how much there is to see around an orbit point, for the steering
      twin  : optional; two orbits, (x, z) and (y, z); solid is what lies inside both
@@ -290,7 +298,7 @@ const STRUCTURES = [
     // fill space with a repeating pattern. The enlargement and the sphere fold are powers of the
     // golden ratio, by which Penrose tilings grow too, and a small twist keeps the levels from lining up.
     // Mirrors, spheres, turns and scaling all keep angles, so the lace stays crisp at any depth.
-    name: 'GOLDEN LACE', about: 'Fivefold mirrors and the golden ratio, spun into lace', bail: 40, span: 1.2, fixed: true, smooth: 6, look: 'CORAL',
+    name: 'GOLDEN LACE', about: 'An infinite ball full of holes, built from the golden ratio', bail: 40, span: 1.2, fixed: true, smooth: 6, look: 'CORAL',
     param: () => [PHI ** 2, PHI ** -4, 0, 0], start: { at: [2.4, -4.4, 3.0], size: 1.55, up: [0, 0, 1] },
     lib: `
 const vec3 MIRROR = vec3(-0.5, -0.809016994, 0.309016994), FIVE = vec3(0.525731112, 0.0, 0.850650808), THREE = vec3(0.0, 0.356822090, 0.934172359);
@@ -322,7 +330,7 @@ vec3 chamber(vec3 p) {                   // into the one of 120 equal wedges bet
   },
   { // Mandelbox: fold space at the faces of a cube, invert it in a sphere, scale, repeat.
     // Every step is conformal (keeps angles), so edges stay crisp at any depth.
-    name: 'MANDELBOX', rays: 1.6, about: 'Fold space into a box, then into a sphere, forever', bail: 40, span: 3, look: 'VERDIGRIS',
+    name: 'MANDELBOX', rays: 1.6, desk: true, about: 'A box that keeps folding in on itself', bail: 40, span: 3, look: 'VERDIGRIS',
     lib: `
 // The set fits in a cube of half size 6, but orbits that belong to it may swing out to 8 and come back.
 // The last iteration is closed with that larger cube; a smaller one would punch holes that do not exist.
@@ -350,7 +358,7 @@ float hull(vec3 p) { vec3 q = abs(p) - 8.0; return length(max(q, 0.0)) + min(max
   { // Mandelbulb: z^8 + c. DE = 0.5 * ln(r) * r / dr.
     // z^8 multiplies both angles by 8. Written as three complex squarings per angle this needs
     // no acos, atan, sin, cos or pow, which makes it several times faster than the usual form.
-    name: 'MANDELBULB', about: 'The Mandelbrot set, grown into three dimensions', bail: 4, span: 1, stretches: true, stride: 1.5,
+    name: 'MANDELBULB', about: 'The famous Mandelbrot set, but in 3D', bail: 4, span: 1, stretches: true, stride: 1.5,
     param: () => [8, 0, 0, 0],
     start: { at: [.75, -1.95, 1.45], size: .80, up: [0, 0, 1] },
     glsl: `
@@ -375,7 +383,7 @@ float hull(vec3 p) { vec3 q = abs(p) - 8.0; return length(max(q, 0.0)) + min(max
   /* The next four are built from one fixed map, the same for every point ("fixed: true"), instead
      of adding c each time. zo and was are z and dr one iteration earlier. */
   { // Menger sponge: fold into one corner, enlarge three times. What remains at the end is a cube.
-    name: 'MENGER SPONGE', about: 'Every cube loses its middle, at every size', bail: 14, span: 1.2, fixed: true, look: 'TERRACOTTA',
+    name: 'MENGER SPONGE', about: 'An infinite cube full of holes', bail: 14, span: 1.2, fixed: true, look: 'TERRACOTTA',
     param: () => [3, 0, 0, 0], start: { at: [1.75, -2.75, 1.75], size: 1.05, up: [0, 0, 1] },
     lib: `
 float cube(vec3 p) { vec3 q = abs(p) - 1.0; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0); }`,
@@ -395,7 +403,7 @@ float cube(vec3 p) { vec3 q = abs(p) - 1.0; return length(max(q, 0.0)) + min(max
     jsDE: (r, dr, z) => cubeJS(z) / dr,
   },
   { // Sierpinski tetrahedron: three mirror folds, enlarge twice. What remains is a tetrahedron.
-    name: 'SIERPINSKI', about: 'Four pyramids in every pyramid', bail: 14, span: 1.4, fixed: true, look: 'GLACIER',
+    name: 'SIERPINSKI', about: 'A pyramid made of pyramids', bail: 14, span: 1.4, fixed: true, look: 'GLACIER',
     param: () => [2, 0, 0, 0], start: { at: [1.5, -2.6, 1.15], size: .95, up: [0, 0, 1] },
     lib: `
 float tetra(vec3 p) { return (max(abs(p.x + p.y) - p.z, abs(p.x - p.y) + p.z) - 1.0) * 0.57735; }`,
@@ -415,7 +423,7 @@ float tetra(vec3 p) { return (max(abs(p.x + p.y) - p.z, abs(p.x - p.y) + p.z) - 
   },
   { // Quaternion Julia set: q^2 + k. With the fourth component of k at zero, squaring keeps the
     // slice w = 0 inside itself, so three numbers are enough.
-    name: 'QUATERNION JULIA', about: 'One formula in four dimensions, sliced into ours', bail: 40, span: 1, fixed: true, stretches: true, degree: 2, stride: 1.2, smooth: .80, level: .60, look: 'CORAL',
+    name: 'QUATERNION JULIA', about: 'A 3D slice of a four-dimensional shape', bail: 40, span: 1, fixed: true, stretches: true, degree: 2, stride: 1.2, smooth: .80, level: .60, look: 'CORAL',
     param: () => [-.125, -.256, .847, 0], start: { at: [1.1, -2.2, 1.3], size: .85, up: [0, 0, 1] },
     glsl: `
     dr = dr * 2.0 * r;
@@ -432,7 +440,7 @@ float tetra(vec3 p) { return (max(abs(p.x + p.y) - p.z, abs(p.x - p.y) + p.z) - 
     // that cut them at right angles (one in the middle, one behind each face) makes all others.
     // Reflections in spheres keep angles, so the detail stays perfectly round at any depth.
     // The ball is cut a little small (2.3 instead of 3.146), which slices the big bubbles open.
-    name: 'APOLLONIAN CAVES', rays: 1.6, about: 'Bubbles fill every gap between bubbles', shadow: false, iters: 200, tol: .005, tint: 'scale', bail: 60, span: 2.6, fixed: true, look: 'GILT',
+    name: 'APOLLONIAN CAVES', rays: 1.6, desk: true, about: 'Caves within caves', shadow: false, iters: 200, tol: .005, tint: 'scale', bail: 60, span: 2.6, fixed: true, look: 'GILT',
     param: () => [1.035, 2.3, 0, 0], start: { at: [2.5, -4.1, 2.5], size: 1.75, up: [0, 0, 1] },
     lib: `
 vec3 toFace(vec3 z) {                    // mirror folds: into the quarter of the face at -(1, 1, 1)
@@ -483,7 +491,7 @@ float unbend(float b, float dr, float aux) { return b > 0.0 ? 1.0 / (dr / b + 0.
     //   Recursion after Hofstadter (1976): at field a the bands fall into three groups. The outer two
     // are copies of the whole at field 1/a, the middle one at a / (1 - 2a). The potential is kept at
     // one strength on all levels. Each butterfly is an orbit of its own (twin).
-    name: 'GPLOT²', rays: 1.6, about: 'Two crossed Hofstadter butterflies, their gaps cut into tunnels', bail: 40, span: 3, fixed: true, stretches: true, twin: true, smooth: 2, grain: 2.5, look: 'PRISM',
+    name: 'GPLOT²', rays: 1.6, desk: true, about: 'Tunnels made from two Hofstadter butterflies', bail: 40, span: 3, fixed: true, stretches: true, twin: true, smooth: 2, grain: 2.5, look: 'PRISM',
     param: () => [0, 0, 0, 0], start: { at: [6.2, -8.6, 4.2], size: 2.75, up: [0, 0, 1] },
     lib: `
 const vec4 BAND_M = ${vec4of(BANDS[0])}, BAND_W = ${vec4of(BANDS[1])}, BAND_E = ${vec4of(BANDS[2])}; const float POTENTIAL = ${POTENTIAL.toFixed(4)};
@@ -539,7 +547,7 @@ float gplotGroup(vec3 z) {               // 1 in the middle group of bands, 0.5 
   { // Karst: limestone terraces. The fold follows Kali's "Amazing Surf": mirrors on two axes only, so the
     // third stays open and the solid spreads out as a sheet; then the Mandelbox's sphere fold. Turning
     // everything by 45 degrees each time tips the sheet on edge, which stacks it into ledges and arches.
-    name: 'KARST', about: 'Limestone terraces, folded and tipped over forever', bail: 40, span: 2, look: 'BONE', smooth: 24, carve: 1, haze: 1.5,
+    name: 'KARST', about: 'Terraces upon terraces', bail: 40, span: 2, look: 'BONE', smooth: 24, carve: 1, haze: 1.5,
     param: () => [2, .25, 4, .70710678], start: { at: [4.2, -8, 6.5], size: 3.2, up: [0, 0, 1] },      // scale, inner radius squared, closing radius, sin 45
     glsl: `
     z.xy = clamp(z.xy, -1.0, 1.0) * 2.0 - z.xy;
@@ -559,7 +567,7 @@ float gplotGroup(vec3 z) {               // 1 in the middle group of bands, 0.5 
     // a unit sphere carry the pattern into itself; what they can never reach is this. One more
     // sphere turns the endless hall inside out, so its floor and ceiling become two great pearls and the
     // whole infinite row winds up in the point where they touch. All steps keep angles.
-    name: 'NACRE', about: 'Pearls that grow tentacles that grow pearls', bail: 1e12, span: 1, fixed: true, enter: true, iters: 90, tol: .01, tint: 'scale', smooth: 5, look: 'NACRE',
+    name: 'NACRE', about: 'An infinite spiral of pearls', bail: 1e12, span: 1, fixed: true, enter: true, iters: 90, tol: .01, tint: 'scale', smooth: 5, look: 'NACRE',
     param: () => [1.93, .12, .8, 2.4], start: { at: [2.95, -4.6, 2.05], size: 1.55, up: [0, 0, 1] },      // height of the hall, lean, half depth of a cell, size
     lib: `
 vec3 cell(vec3 z) {                      // into the cell around the origin, and into its lower half
@@ -1895,7 +1903,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') $('oForm').click();
   // Arrow keys walk through the worlds wherever they are on offer.
   const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.code];
-  if (step && g.mode !== 'playing' && $('worlds').offsetParent) { e.preventDefault(); pickWorld((opt.form + step + STRUCTURES.length) % STRUCTURES.length); if ($('worlds').contains(document.activeElement)) $('worlds').children[opt.form].focus(); }
+  if (step && g.mode !== 'playing' && $('worlds').offsetParent) { e.preventDefault(); pickWorld(nextWorld(step)); if ($('worlds').contains(document.activeElement)) $('worlds').children[opt.form].focus(); }
   if (e.code === 'KeyL') $('oLook').click();
   if (e.code === 'KeyG') $('oFar').click();
   if (e.code === 'KeyT') $('oStars').click();
@@ -2002,6 +2010,8 @@ function begin(free) {
 function panel(title, sub, button, small = '') { $('title').textContent = title; $('sub').textContent = sub; $('goText').textContent = button; $('goSub').textContent = small; }
 function home() { setMode('title'); panel('EVENT HORIZON', form().about || '', 'FALL', 'steer, dodge, score'); }
 /* Choosing a world shows it at once; from a paused flight it leaves that flight. */
+const phone = matchMedia('(pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 560px)');
+function nextWorld(step) { let i = opt.form; do i = (i + step + STRUCTURES.length) % STRUCTURES.length; while (phone.matches && STRUCTURES[i].desk); return i; }
 function pickWorld(i) { if (g.mode !== 'title') { g.free = false; document.documentElement.classList.remove('free'); setMode('title'); } enterWorld(i); home(); }
 function pause() {
   liftAll(); held.clear(); padZoom = 0; if (xr.session) xrMenu(true);
@@ -2013,7 +2023,7 @@ function die() {
   const s = Math.floor(g.score), record = s > g.best;
   if (record) { g.best = s; store.set('best', s); }
   setMode('over');
-  panel('SIGNAL LOST', 'Zoom ' + zoomText() + '. Score ' + s.toLocaleString('en-US') + (record ? ', a new best.' : '. Best ' + g.best.toLocaleString('en-US') + '.'), 'FALL AGAIN');
+  panel('SIGNAL LOST', 'Zoom ' + zoomText() + '. Score ' + s.toLocaleString('en-US') + (record ? ', a new best.' : '. Best ' + g.best.toLocaleString('en-US') + '.'), 'TRY AGAIN');
   if (document.pointerLockElement) document.exitPointerLock();
 }
 let noteUntil = 0;
@@ -2025,7 +2035,7 @@ $('roam').addEventListener('click', () => begin(true));
 function paintOptions() {
   const put = (id, k, v) => { $(id).innerHTML = k + ' <b>' + v + '</b>'; if (v === 'ON' || v === 'OFF') $(id).setAttribute('aria-pressed', v === 'ON'); };
   $('worlds').replaceChildren(...STRUCTURES.map((w, i) => {
-    const b = document.createElement('button'); b.textContent = w.name; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', i === opt.form); b.tabIndex = i === opt.form ? 0 : -1;
+    const b = document.createElement('button'); b.textContent = w.name; if (w.desk) b.className = 'desk'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', i === opt.form); b.tabIndex = i === opt.form ? 0 : -1;
     b.addEventListener('click', () => pickWorld(i)); return b;
   }));
   const more = (text, fn) => { const b = document.createElement('button'); b.className = 'more'; b.textContent = text; b.addEventListener('click', fn); $('worlds').append(b); };
@@ -2074,7 +2084,7 @@ const option = (id, fn) => $(id).addEventListener('click', () => { fn(); paintOp
 option('oQuality', () => { opt.quality = (opt.quality + 1) % QUALITY.length; governor = QUALITY[opt.quality].first || 1; outScale = extras = 1; store.set('quality', opt.quality); resize(); });
 /* In flight this opens the list instead of throwing your place away. */
 option('oForm', () => {
-  if (g.mode === 'title' || g.mode === 'over') { pickWorld((opt.form + 1) % STRUCTURES.length); return; }
+  if (g.mode === 'title' || g.mode === 'over') { pickWorld(nextWorld(1)); return; }
   if (g.mode === 'playing') pause();
   document.body.classList.add('choose'); panel('CHOOSE A WORLD', 'Or resume where you are, zoom ' + zoomText(), 'RESUME');
 });
