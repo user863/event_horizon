@@ -85,11 +85,11 @@ SOFTWARE.
   #worlds button:hover { border-color: var(--ink); }
   #worlds button[aria-checked="true"] { background: var(--ink); color: var(--onink); border-color: var(--ink); }
   #starts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 20px; }
-  #go, #roam { min-width: 230px; padding: 13px 24px; border: 1px solid var(--ink); transition: background .2s, color .2s, border-color .2s; }
+  #go, #roam, #vr { min-width: 230px; padding: 13px 24px; border: 1px solid var(--ink); transition: background .2s, color .2s, border-color .2s; }
   #starts b { display: block; font-size: 16px; font-weight: 600; }
   #starts span:empty { display: none; }
   #go { background: var(--ink); color: var(--onink); }
-  #go:hover, #roam:hover { background: var(--gold); border-color: var(--gold); color: var(--onink); }
+  #go:hover, #roam:hover, #vr:hover { background: var(--gold); border-color: var(--gold); color: var(--onink); }
   body.paused #roam, body.paused:not(.choose) #worlds { display: none; }
   html.free #right { visibility: hidden; }
   #keys { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 20px; min-height: 18px; }
@@ -121,9 +121,9 @@ SOFTWARE.
   @media (max-width: 760px) {
     .bar { width: 110px; } .cluster { padding: 10px 12px; } #left { left: 12px; } #right { right: 12px; }
     #opts { left: 12px; right: 12px; top: 10px; justify-content: center; gap: 0 14px; } #note { top: 84px; }
-    #worlds button { padding: 7px 10px; } #go, #roam { min-width: 0; flex: 1 1 150px; padding: 11px 12px; }
+    #worlds button { padding: 7px 10px; } #go, #roam, #vr { min-width: 0; flex: 1 1 150px; padding: 11px 12px; }
   }
-  @media (max-height: 560px) { #worlds, #starts, #keys { margin-top: 10px; } #sub { margin-top: 4px; } #go, #roam { padding: 7px 18px; } h1 { font-size: 26px; } }
+  @media (max-height: 560px) { #worlds, #starts, #keys { margin-top: 10px; } #sub { margin-top: 4px; } #go, #roam, #vr { padding: 7px 18px; } h1 { font-size: 26px; } }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js" } }
@@ -150,6 +150,7 @@ SOFTWARE.
   <div id="starts">
     <button id="go"><b id="goText">FALL</b><span id="goSub">steer, dodge, score</span></button>
     <button id="roam"><b>EXPLORE</b><span>fly freely, stop anywhere</span></button>
+    <button id="vr" hidden><b>ENTER VR</b><span>put on your headset</span></button>
   </div>
   <div id="keys"></div>
 </div>
@@ -321,7 +322,7 @@ vec3 chamber(vec3 p) {                   // into the one of 120 equal wedges bet
   },
   { // Mandelbox: fold space at the faces of a cube, invert it in a sphere, scale, repeat.
     // Every step is conformal (keeps angles), so edges stay crisp at any depth.
-    name: 'MANDELBOX', about: 'Fold space into a box, then into a sphere, forever', bail: 40, span: 3, look: 'VERDIGRIS',
+    name: 'MANDELBOX', rays: 1.6, about: 'Fold space into a box, then into a sphere, forever', bail: 40, span: 3, look: 'VERDIGRIS',
     lib: `
 // The set fits in a cube of half size 6, but orbits that belong to it may swing out to 8 and come back.
 // The last iteration is closed with that larger cube; a smaller one would punch holes that do not exist.
@@ -431,7 +432,7 @@ float tetra(vec3 p) { return (max(abs(p.x + p.y) - p.z, abs(p.x - p.y) + p.z) - 
     // that cut them at right angles (one in the middle, one behind each face) makes all others.
     // Reflections in spheres keep angles, so the detail stays perfectly round at any depth.
     // The ball is cut a little small (2.3 instead of 3.146), which slices the big bubbles open.
-    name: 'APOLLONIAN CAVES', about: 'Bubbles fill every gap between bubbles', shadow: false, iters: 200, tol: .005, tint: 'scale', bail: 60, span: 2.6, fixed: true, look: 'GILT',
+    name: 'APOLLONIAN CAVES', rays: 1.6, about: 'Bubbles fill every gap between bubbles', shadow: false, iters: 200, tol: .005, tint: 'scale', bail: 60, span: 2.6, fixed: true, look: 'GILT',
     param: () => [1.035, 2.3, 0, 0], start: { at: [2.5, -4.1, 2.5], size: 1.75, up: [0, 0, 1] },
     lib: `
 vec3 toFace(vec3 z) {                    // mirror folds: into the quarter of the face at -(1, 1, 1)
@@ -482,7 +483,7 @@ float unbend(float b, float dr, float aux) { return b > 0.0 ? 1.0 / (dr / b + 0.
     //   Recursion after Hofstadter (1976): at field a the bands fall into three groups. The outer two
     // are copies of the whole at field 1/a, the middle one at a / (1 - 2a). The potential is kept at
     // one strength on all levels. Each butterfly is an orbit of its own (twin).
-    name: 'GPLOT²', about: 'Two crossed Hofstadter butterflies, their gaps cut into tunnels', bail: 40, span: 3, fixed: true, stretches: true, twin: true, smooth: 2, grain: 2.5, look: 'PRISM',
+    name: 'GPLOT²', rays: 1.6, about: 'Two crossed Hofstadter butterflies, their gaps cut into tunnels', bail: 40, span: 3, fixed: true, stretches: true, twin: true, smooth: 2, grain: 2.5, look: 'PRISM',
     param: () => [0, 0, 0, 0], start: { at: [6.2, -8.6, 4.2], size: 2.75, up: [0, 0, 1] },
     lib: `
 const vec4 BAND_M = ${vec4of(BANDS[0])}, BAND_W = ${vec4of(BANDS[1])}, BAND_E = ${vec4of(BANDS[2])}; const float POTENTIAL = ${POTENTIAL.toFixed(4)};
@@ -869,6 +870,7 @@ ${form().twin ? TWIN : ''}
 
 /* Shared by the marcher and by the pass that draws the person. */
 const LIGHT = `
+uniform mat3 uBody;             // right, up, forward of the flight: the light must not turn with the head
 uniform vec3 uBack[2];          // horizon and zenith, chosen as screen colours
 uniform float uWisp;
 float smoke(vec3 p) {                    // smooth noise, 0 to 1
@@ -878,7 +880,7 @@ float smoke(vec3 p) {                    // smooth noise, 0 to 1
 }
 // The empty distance. Wisps hang on the direction alone: they turn with the view and never come closer.
 vec3 background(vec3 rd) {
-  vec3 b = mix(uBack[0], uBack[1], smoothstep(-0.7, 0.8, dot(rd, uCam[1])));
+  vec3 b = mix(uBack[0], uBack[1], smoothstep(-0.7, 0.8, dot(rd, uBody[1])));
   if (uWisp > 0.0) {
     vec3 q = rd * 3.0; q += 1.6 * vec3(smoke(q + 7.0), smoke(q + 19.0), smoke(q + 31.0));
     float w = 0.6 * smoke(q * 1.7) + 0.28 * smoke(q * 4.1) + 0.12 * smoke(q * 9.0);
@@ -893,8 +895,8 @@ vec3 background(vec3 rd) {
 vec3 light(vec3 alb, vec3 n, vec3 rd, float key, float ao, float gloss) {
   vec3 hal = normalize(uSun - rd);
   float dif = max(dot(n, uSun), 0.0) * key, sp = pow(max(dot(n, hal), 0.0), 40.0) * key;
-  float sky = 0.5 + 0.5 * dot(n, uCam[1]), eye = max(dot(n, -rd), 0.0);
-  float back = max(dot(n, normalize(uCam[0] * 0.8 - uCam[1] * 0.35 - uSun * 0.25)), 0.0);
+  float sky = 0.5 + 0.5 * dot(n, uBody[1]), eye = max(dot(n, -rd), 0.0);
+  float back = max(dot(n, normalize(uBody[0] * 0.8 - uBody[1] * 0.35 - uSun * 0.25)), 0.0);
   vec3 a = 2.04 * alb - 0.33, b = -4.80 * alb + 0.64, c = 2.76 * alb + 0.69;
   vec3 occ = max(vec3(ao), ((ao * a + b) * ao + c) * ao);
   vec3 amb = mix(uLook[5], uLook[4], sky) * 0.17 + vec3(0.13, 0.15, 0.17) + 0.22 * eye + vec3(0.36, 0.33, 0.29) * back;
@@ -912,7 +914,7 @@ float person(vec3 p, out float part) {
     vec3 pa = p - a.xyz, ba = b.xyz - a.xyz;
     float h = clamp(dot(pa, ba) / (dot(ba, ba) + 1e-9), 0.0, 1.0);
     float d = length(pa - ba * h) - mix(a.w, b.w, h);
-    if (d < best) part = float(i) + 0.99 * h;       // which limb, and how far along it
+    if (d < best) part = float(i);
     float k = 0.006, m = max(k - abs(best - d), 0.0) / k;      // smooth union: soft joints
     best = i == 0 ? d : min(best, d) - m * m * k * 0.25;
   }
@@ -926,6 +928,20 @@ vec2 hash22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973))
 
 `;
 
+/* From the picture (-1 to 1) to the slope of a ray: scale and offset, since the lenses of a headset are
+   not centred. In a headset the rays also stand closer together in the middle, where the eye is
+   sharp: spread() leads from the even grid of rays to the picture, gather() back. */
+const LENS = `
+uniform vec4 uLens, uPrevLens; uniform float uFovea;
+vec2 spread(vec2 u) { return u * (uFovea + (1.0 - uFovea) * u * u); }
+vec2 stretch(vec2 u) { return uFovea + 3.0 * (1.0 - uFovea) * u * u; }
+vec2 gather(vec2 v) {
+  if (uFovea >= 1.0) return v;
+  vec2 u = v; for (int i = 0; i < 5; i++) u -= (spread(u) - v) / stretch(u);
+  return u;
+}
+`;
+
 /* ---- Pass 0: cone marching, first at 1/8 and then at 1/2 resolution. Each texel advances one
    cone that contains all of its pixels until something enters the cone. The second level
    starts where the first one stopped and pass 1 starts where the second one stopped, right
@@ -937,13 +953,13 @@ out vec4 outColor;
 uniform vec2 uRes;
 uniform mat3 uCam;
 uniform vec3 uPos;
-uniform float uTan;
 uniform sampler2D uPre;
+${LENS}
 ${sceneGLSL()}
 void main() {
-  vec2 ndc = gl_FragCoord.xy * ${tile}.0 / uRes * 2.0 - 1.0;
-  vec3 rd = normalize(uCam * vec3(ndc * vec2(uRes.x / uRes.y, 1.0) * uTan, 1.0));
-  float cone = ${tile}.0 * ${tile === 2 ? '1.00' : '0.80'} * 2.0 * uTan / uRes.y;      // half diagonal of a tile, plus jitter
+  vec2 grid = gl_FragCoord.xy * ${tile}.0 / uRes * 2.0 - 1.0, wide = stretch(abs(grid) + ${tile}.0 / uRes);
+  vec3 rd = normalize(uCam * vec3(spread(grid) * uLens.xy + uLens.zw, 1.0));
+  float cone = ${tile}.0 * ${tile === TILE ? '1.00' : '0.80'} * 2.0 * uLens.y / uRes.y * max(wide.x, wide.y);      // half diagonal of a tile, plus jitter
   vec4 from = ${tile === TILES[0] ? 'vec4(0.01, 0.0, 0.0, 0.0)' : 'texelFetch(uPre, ivec2(gl_FragCoord.xy) * ' + tile + ' / ' + TILES[0] + ', 0)'};
   float t = from.x;
   for (int i = 0; i < 48; i++) {
@@ -952,7 +968,7 @@ void main() {
     if (s < cone * t * 0.3) break;
     t += s;
   }
-  outColor = vec4(t * (1.0 - cone), 0.0, 0.0, 1.0);
+  outColor = vec4(max(t * (1.0 - cone), 0.01), 0.0, 0.0, 1.0);
 }`;
 
 /* ---- Pass 1: raymarch. rgb = linear HDR radiance, a = hit distance. ---- */
@@ -964,20 +980,23 @@ uniform vec2 uRes, uOut, uJit;
 uniform float uPaper;
 uniform mat3 uCam;              // columns: right, up, forward
 uniform vec3 uPos, uBeacon, uSun;   // eye, opening ahead, direction to the key light
-uniform float uTan, uTime, uFrame, uGuide;
+uniform float uTime, uFrame, uGuide;
 uniform int uSteps, uShadow, uRich;
 uniform float uRainbow;
 uniform vec3 uLook[8];          // stone, pigments A B C, background, horizon, accent, suit
 ${COMMON}
+${LENS}
 ${sceneGLSL()}
 ${LIGHT}
 // Normal by finite differences, four taps on a tetrahedron. The same taps gather the colour.
 vec3 surface(vec3 p, float e, out vec2 q, out vec4 h) {
-  vec3 n = vec3(0.0); q = vec2(0.0); h = vec4(0.0); gShell = shell(p);
+  vec3 n = vec3(0.0); gShell = shell(p); int turn = int(uFrame) & 3;
   for (int i = 0; i < 4; i++) {            // a loop keeps the function inlined once: faster shaders
     vec3 k = 1.0 - 2.0 * vec3(((i + 3) >> 1) & 1, (i >> 1) & 1, i & 1);
-    n += k * mapTone(p + k * e, e); q += gTone * 0.25; h += gHue * 0.25;
+    if (i != turn) n += k * map(p + k * e, e);
   }
+  vec3 k = 1.0 - 2.0 * vec3(((turn + 3) >> 1) & 1, (turn >> 1) & 1, turn & 1);      // the colour comes with one of the taps, another one every frame
+  n += k * mapTone(p + k * e, e); q = gTone; h = gHue;
   gShell = -1; return normalize(n + 1e-12);
 }
 
@@ -1065,9 +1084,9 @@ ${form().skin ? `  // Lustre: thin layers reflect a different colour at every an
 }
 
 void main() {
-  vec2 ndc = (gl_FragCoord.xy + uJit) / uRes * 2.0 - 1.0;
-  vec3 rd = normalize(uCam * vec3(ndc * vec2(uRes.x / uRes.y, 1.0) * uTan, 1.0));
-  float px = 1.1 * uTan / uOut.y;          // cone radius of a final pixel per unit of distance
+  vec2 grid = (gl_FragCoord.xy + uJit) / uRes * 2.0 - 1.0, wide = stretch(grid);
+  vec3 rd = normalize(uCam * vec3(spread(grid) * uLens.xy + uLens.zw, 1.0));
+  float px = 1.1 * uLens.y / uOut.y * max(1.0, max(wide.x, wide.y));          // cone radius of a final pixel per unit of distance
   float t = texelFetch(uPre, ivec2(gl_FragCoord.xy) / ${TILE}, 0).x;
   float d = 1.0, closest = 1e9, at = t;
   bool hit = false;
@@ -1081,7 +1100,7 @@ void main() {
     float eps = t * px * lod(t);
     d = map(uPos + rd * t, eps);
     if (!outside) {                        // the prepass went a little too far: come back out first
-      if (d < eps && i < 14) { t *= 0.95; continue; }
+      if (d < eps && i < 14) { t *= i < 3 ? 0.985 : 0.95; continue; }
       outside = true;
     }
     if (d < closest * t) { closest = d / t; at = t; }
@@ -1111,53 +1130,71 @@ void main() {
    picture converges to one with hundreds of samples per pixel. ---- */
 const TAA = `
 precision highp float; precision highp int;
-in vec2 vUv; out vec4 outColor;
-uniform sampler2D uCur, uHist;
+in vec2 vUv; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outDepth;
+uniform sampler2D uCur, uHist, uPast;
 uniform vec2 uRes, uOut, uJit;
 uniform mat3 uCam, uPrevCam;
 uniform vec3 uShift, uPos, uPrevPos;
 uniform mat3 uWarp;
-uniform float uTan, uPrevTan, uReset, uStill;
+uniform float uReset, uStill;
+${LENS}
 vec3 toY(vec3 c) { c /= 1.0 + max(c.r, max(c.g, c.b)); return vec3(dot(c, vec3(.25, .5, .25)), c.r - c.b, c.g - .5 * (c.r + c.b)); }
 vec3 fromY(vec3 y) { float g = y.x + .5 * y.z, s = y.x - .5 * y.z; vec3 c = max(vec3(s + .5 * y.y, g, s - .5 * y.y), 0.0); return c / max(1.0 - max(c.r, max(c.g, c.b)), 0.03); }
+vec3 ray;
+// Where the point at distance t along this pixel's ray was in the last frame, and how far away.
+vec3 before(float t) { vec3 v = (uWarp * (uPos + ray * t) + uShift - uPrevPos) * uPrevCam; return vec3((v.xy / max(v.z, 1e-4) - uPrevLens.zw) / uPrevLens.xy * 0.5 + 0.5, v.z > 0.0 ? length(v) : -1.0); }
+// The last frame remembers how far away everything was. Nothing in this world moves by itself, so
+// if the point we are looking for was seen there at the right distance, its colour still holds.
+float found = 1e9; vec2 at = vec2(-1.0); float hint = -1.0;
+void seek(float t) {
+  vec3 b = before(t); if (b.z < 0.0 || any(lessThan(b.xy, vec2(0.0))) || any(greaterThanEqual(b.xy, vec2(1.0)))) return;
+  float d = texelFetch(uPast, ivec2(b.xy * uOut), 0).x;
+  if (abs(d - b.z) < 0.030 * b.z + 1e-4) { if (t < found) { found = t; at = b.xy; } } else hint = t * d / b.z;
+}
 void main() {
-  vec2 P = vUv * uRes - uJit, k = uOut / uRes;
-  ivec2 b = ivec2(floor(P)), hi = ivec2(uRes) - 1;
+  vec2 grid = gather(vUv * 2.0 - 1.0), P = (grid * 0.5 + 0.5) * uRes - uJit, k = uOut / uRes * stretch(grid);
+  // One ray for very many pixels cannot fill them one by one before the view changes: let it colour a wider spot.
+  vec2 fit = min(k, mix(vec2(3.0), vec2(1.8), smoothstep(vec2(3.0), vec2(5.0), k))); float keep = 5.0 * clamp(sqrt(k.x * k.y) / 3.0, 1.0, 2.5); ivec2 b = ivec2(floor(P)), hi = ivec2(uRes) - 1;
   vec3 wide = vec3(0.0), fine = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0);
-  float ww = 0.0, wf = 0.0, t = 1e9;
+  float ww = 0.0, wf = 0.0, t = 1e9, far = 0.0, near = 1e9, best = 1e9;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 o = ivec2(x, y);
     vec4 s = texelFetch(uCur, clamp(b + o, ivec2(0), hi), 0);
-    vec2 d = vec2(b + o) + 0.5 - P, D = d * k;
+    vec2 d = vec2(b + o) + 0.5 - P, D = d * fit;
     float a = exp(-2.0 * dot(d, d)), f = exp(-1.4 * dot(D, D));     // width of a marched pixel, of a screen pixel
-    vec3 v = toY(s.rgb); m1 += v; m2 += v * v; wide += a * v; ww += a; fine += f * v; wf += f; t = min(t, s.a);
+    vec3 v = toY(s.rgb); m1 += v; m2 += v * v; wide += a * v; ww += a; fine += f * v; wf += f; t = min(t, s.a); far = max(far, s.a);
+    if (dot(d, d) < best) { best = dot(d, d); near = s.a; }
   }
-  wide /= ww; m1 /= 9.0; vec3 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0)) * 1.35 + 0.002;
-
-  vec2 asp = vec2(uRes.x / uRes.y, 1.0);
-  vec3 X = uPos + normalize(uCam * vec3((vUv * 2.0 - 1.0) * asp * uTan, 1.0)) * t;
-  vec3 v = (uWarp * X + uShift - uPrevPos) * uPrevCam;
-  vec2 q = uStill > 0.5 ? vUv : v.xy / max(v.z, 1e-4) / (asp * uPrevTan) * 0.5 + 0.5;
-  // Catmull-Rom history lookup (five bilinear taps): keeps edges crisp under constant motion.
-  vec2 sp = q * uOut, c1 = floor(sp - 0.5) + 0.5, f = sp - c1;
-  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w12 = w1 + w2;
-  vec2 p0 = (c1 - 1.0) / uOut, p3 = (c1 + 2.0) / uOut, p12 = (c1 + w2 / w12) / uOut;
-  vec4 mid = textureLod(uHist, p12, 0.0);
-  vec4 hs = vec4(mid.rgb, 1.0) * w12.x * w12.y
-          + vec4(textureLod(uHist, vec2(p12.x, p0.y), 0.0).rgb, 1.0) * w12.x * w0.y
-          + vec4(textureLod(uHist, vec2(p0.x, p12.y), 0.0).rgb, 1.0) * w0.x * w12.y
-          + vec4(textureLod(uHist, vec2(p3.x, p12.y), 0.0).rgb, 1.0) * w3.x * w12.y
-          + vec4(textureLod(uHist, vec2(p12.x, p3.y), 0.0).rgb, 1.0) * w12.x * w3.y;
-  vec3 h = toY(max(uStill > 0.5 ? texelFetch(uHist, ivec2(gl_FragCoord.xy), 0).rgb : hs.rgb / hs.a, 0.0));
-  float per = 2.24 / (k.x * k.y), n = min(mid.a, per * (uStill > 0.5 ? 400.0 : 12.0));       // per: samples a frame adds on average
-  if (uStill < 0.5) {                      // history that no longer fits what is there now is pulled in
-    vec3 c = clamp(h, m1 - sd, m1 + sd);
-    n *= 1.0 - 0.7 * clamp(length(h - c) * 8.0, 0.0, 1.0); h = c;
+  wide /= ww; m1 /= 9.0; vec3 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0)) * 2.00 + 0.01;
+  float per = 2.24 / (fit.x * fit.y), n = 0.0, depth = near; vec3 h = wide;       // per: samples a frame adds on average
+  if (uStill > 0.5) {
+    vec4 s = texelFetch(uHist, ivec2(gl_FragCoord.xy), 0); h = toY(max(s.rgb, 0.0)); n = min(s.a, per * 400.0); depth = texelFetch(uPast, ivec2(gl_FragCoord.xy), 0).x;
+  } else {
+    ray = normalize(uCam * vec3((vUv * 2.0 - 1.0) * uLens.xy + uLens.zw, 1.0));
+    seek(near); if (hint > 0.0) seek(hint);                       // the second try follows what was there instead
+    if (t < near * 0.97) { hint = -1.0; seek(t); if (hint > 0.0) seek(hint); }
+    if (found > 1e8) seek(far);
+    if (found < 1e8) {
+      depth = found;
+      // Catmull-Rom history lookup (five bilinear taps): keeps edges crisp under constant motion.
+      vec2 sp = at * uOut, c1 = floor(sp - 0.5) + 0.5, f = sp - c1;
+      vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+      vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w12 = w1 + w2;
+      vec2 p0 = (c1 - 1.0) / uOut, p3 = (c1 + 2.0) / uOut, p12 = (c1 + w2 / w12) / uOut;
+      vec4 mid = textureLod(uHist, p12, 0.0);
+      vec4 hs = vec4(mid.rgb, 1.0) * w12.x * w12.y
+              + vec4(textureLod(uHist, vec2(p12.x, p0.y), 0.0).rgb, 1.0) * w12.x * w0.y
+              + vec4(textureLod(uHist, vec2(p0.x, p12.y), 0.0).rgb, 1.0) * w0.x * w12.y
+              + vec4(textureLod(uHist, vec2(p3.x, p12.y), 0.0).rgb, 1.0) * w3.x * w12.y
+              + vec4(textureLod(uHist, vec2(p12.x, p3.y), 0.0).rgb, 1.0) * w12.x * w3.y;
+      h = toY(max(hs.rgb / hs.a, 0.0)); n = min(mid.a, per * keep);
+      vec3 c = clamp(h, m1 - sd, m1 + sd); n *= 1.0 - 0.70 * clamp(length(h - c) * 8.0, 0.0, 1.0); h = c;
+    }
   }
-  if (uReset > 0.5 || v.z <= 0.0 || any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(1.0))) || any(isnan(h)) || any(isinf(h)) || !(n >= 0.0)) { n = 0.0; h = wide; }
+  if (uReset > 0.5 || any(isnan(h)) || any(isinf(h)) || !(n >= 0.0)) { n = 0.0; h = wide; depth = near; }
+  if (best * fit.x * fit.y < 0.5 && uStill < 0.5) depth = near;       // a fresh ray went right through this pixel
   float g = 0.05 * per / (per + n * 4.0) + 1e-5;       // a new pixel starts from the smooth upscale
-  outColor = vec4(fromY((h * n + fine + wide * g) / (n + wf + g)), n + wf + g);
+  outColor = vec4(fromY((h * n + fine + wide * g) / (n + wf + g)), n + wf + g); outDepth = vec4(depth, 0.0, 0.0, 1.0);
 }`;
 
 /* ---- Pass 3: the blurred light for the bloom, in a small image of its own. ---- */
@@ -1165,6 +1202,7 @@ const BLOOM = `
 precision highp float;
 in vec2 vUv; out vec4 outColor;
 uniform sampler2D uCur; uniform vec2 uRes;
+${LENS}
 vec3 bloom(vec2 uv) {
   vec3 s = vec3(0.0);
   for (int l = 2; l < 7; l++) {
@@ -1175,13 +1213,47 @@ vec3 bloom(vec2 uv) {
   }
   return s;
 }
-void main() { outColor = vec4(bloom(vUv), 1.0); }`;
+void main() { outColor = vec4(bloom(gather(vUv * 2.0 - 1.0) * 0.5 + 0.5), 1.0); }`;
+
+/* ---- Dust: microscopic specks on planes that rush towards the eye, smeared radially by speed. Only
+   specks that exist are drawn, as small quads, instead of asking every pixel about every plane. ---- */
+const SPECK_COLS = 40, SPECK_ROWS = 40;
+const SPECK_VERT = `
+precision highp float; precision highp int;
+uniform vec2 uOut; uniform float uTan, uTravel, uSpeed; uniform int uDust;
+out vec2 vAt; flat out vec4 vSpeck; flat out vec2 vAlong; flat out float vFade;
+${COMMON}
+void main() {
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vAt = vec2(0.0); vSpeck = vec4(0.0); vAlong = vec2(0.0); vFade = 0.0;
+  int id = gl_InstanceID, j = id / ${SPECK_COLS * SPECK_ROWS}; id %= ${SPECK_COLS * SPECK_ROWS};
+  float n = float(uDust), ph = float(j) / n + uTravel, f = fract(ph), dist = (1.0 - f) * 4.0 + 0.03;
+  const float G = 0.30;
+  vec2 asp = vec2(uOut.x / uOut.y, 1.0), shift = hash22(vec2(float(j) * 7.3, floor(ph))) * 91.0;
+  vec2 cell = floor(shift) + vec2(id % ${SPECK_COLS}, id / ${SPECK_COLS}) - vec2(${SPECK_COLS / 2}, ${SPECK_ROWS / 2}), h = hash22(cell + float(j) * 17.0);
+  if (j >= uDust || h.x < 0.75) return;
+  vec2 dir = (cell + 0.3 + 0.4 * h - shift) * G / dist, along = normalize(dir + 1e-9);      // where it is, as a direction
+  float r = max(0.0010 + 0.0018 * h.x * h.x, dist * uTan * 1.1 / uOut.y), smear = length(dir) * uSpeed * 0.010;
+  vec2 off = position.xy * vec2(2.6 * r + smear * 1.2, 2.6 * r);                // along and across the smear
+  vAt = off; vAlong = vec2(smear, r); vSpeck = vec4(dist, sqrt(1.0 + dot(dir, dir)), 0.0, 0.0);
+  vFade = smoothstep(0.0, 0.25, f) * smoothstep(1.0, 0.93, f) * (0.12 + 0.5 * h.y);
+  vec2 at = dir + (along * off.x + vec2(-along.y, along.x) * off.y) / dist;
+  gl_Position = vec4(at / (asp * uTan), 0.0, 1.0);
+}`;
+const SPECK = `
+precision highp float;
+in vec2 vAt; flat in vec4 vSpeck; flat in vec2 vAlong; flat in float vFade; out vec4 outColor;
+uniform sampler2D uCur; uniform vec2 uOut;
+void main() {
+  if (vSpeck.x * vSpeck.y > textureLod(uCur, gl_FragCoord.xy / uOut, 0.0).a) discard;
+  float al = max(abs(vAt.x) - vAlong.x, 0.0);
+  outColor = vec4(exp(-(al * al + vAt.y * vAt.y) / (vAlong.y * vAlong.y)) * vFade, 0.0, 0.0, 0.0);
+}`;
 
 /* ---- Pass 4: lens. Bloom, chromatic aberration, dust, visor, ACES, grain. ---- */
 const POST = `
 precision highp float; precision highp int;
 in vec2 vUv; out vec4 outColor;
-uniform sampler2D uTex, uCur, uBloom;     // finished image; this frame's samples (blurred for bloom, alpha = distance)
+uniform sampler2D uTex, uCur, uBloom, uSpecks;     // finished image; this frame's samples (blurred for bloom, alpha = distance)
 uniform mat3 uCam; uniform vec3 uPos, uSun, uBeacon, uLook[8]; uniform float uGuide, uSharp; uniform vec4 uBones[26]; uniform float uKey;
 uniform vec2 uRes, uOut;
 uniform float uTan, uTime, uBoost, uHit, uFlash, uVisor, uTravel, uSpeed, uDamage, uFade, uSeed, uPaper;
@@ -1213,11 +1285,8 @@ vec4 figure(vec2 uv) {
     person(p, part);
     for (int i = 0; i < 4; i++) { vec3 k = 1.0 - 2.0 * vec3(((i + 3) >> 1) & 1, (i >> 1) & 1, i & 1); n += k * person(p + k * 0.0006, x); }
     n = normalize(n + 1e-9);
-    // Suit, white helmet with a dark glass front, pack in the accent colour, dark gloves and boots.
-    bool head = part >= 1.0 && part < 2.0, glass = head && dot(n, normalize(uBones[3].xyz - uBones[2].xyz)) > 0.35;
-    bool dark = part >= 10.0 && part < 12.0 || part >= 4.70 && part < 5.0 || part >= 5.70 && part < 6.0;
-    vec3 alb = glass ? vec3(0.02, 0.025, 0.035) : head ? vec3(0.88) : part >= 12.0 ? uLook[6] : dark ? uLook[7] * 0.22 : uLook[7];
-    vec3 col = light(alb, n, rd, uKey, 1.0, glass ? 1.6 : head ? 0.6 : 0.12) + pow(1.0 - max(dot(n, -rd), 0.0), 3.0) * 0.25 * uKey * (1.0 - uPaper);
+    vec3 alb = part == 1.0 ? vec3(0.88) : part > 9.5 ? uLook[6] : part > 7.5 ? uLook[7] * 0.35 : uLook[7];
+    vec3 col = light(alb, n, rd, uKey, 1.0, part == 1.0 ? 0.6 : 0.12) + pow(1.0 - max(dot(n, -rd), 0.0), 3.0) * 0.25 * uKey * (1.0 - uPaper);
     sum += vec4(col, 1.0) * cover * 0.25;
   }
   return sum * clamp(1.0 - 1.6 * uVisor, 0.0, 1.0);
@@ -1228,27 +1297,6 @@ vec3 aces(vec3 c) {
   c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
   c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
   return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0);
-}
-// Microscopic dust on planes that rush towards the eye, smeared radially by speed.
-vec3 dust(vec2 dir, float depth) {
-  vec3 sum = vec3(0.0);
-  float n = float(uDust), slant = sqrt(1.0 + dot(dir, dir));
-  float len = length(dir) + 1e-4; vec2 along = dir / len;
-  for (int j = 0; j < 14; j++) {
-    if (j >= uDust) break;
-    float ph = float(j) / n + uTravel, f = fract(ph), dist = (1.0 - f) * 4.0 + 0.03;
-    if (dist * slant > depth) continue;
-    const float G = 0.30;
-    vec2 q = dir * dist / G + hash22(vec2(float(j) * 7.3, floor(ph))) * 91.0;
-    vec2 cell = floor(q), h = hash22(cell + float(j) * 17.0);
-    vec2 v = (fract(q) - 0.3 - 0.4 * h) * G;
-    float smear = len * uSpeed * 0.010;
-    float al = max(abs(dot(v, along)) - smear, 0.0), ac = dot(v, vec2(-along.y, along.x));
-    float r = max(0.0010 + 0.0018 * h.x * h.x, dist * uTan * 1.1 / uOut.y);
-    float a = exp(-(al * al + ac * ac) / (r * r)) * smoothstep(0.0, 0.25, f) * smoothstep(1.0, 0.93, f);
-    sum += a * mix(vec3(0.8, 0.95, 1.0), vec3(-0.30), uPaper) * (0.12 + 0.5 * h.y) * step(0.75, h.x);
-  }
-  return sum;
 }
 void main() {
   vec2 uv = vUv, asp = vec2(uOut.x / uOut.y, 1.0), c = uv - 0.5;
@@ -1278,7 +1326,7 @@ void main() {
   col = clamp(col + (g0.rgb - 0.25 * (e0 + e1 + e2 + e3)) * uSharp, lo, hi);
   col += max(bloom(uv) - mix(vec3(0.85), max(uBack[0], uBack[1]) * 1.25 + 0.3, uPaper), 0.0) * (0.16 + 0.10 * uBoost);
 
-  col += dust(c * 2.0 * asp * uTan, texture(uCur, uv).a) * 0.7;
+  if (uDust > 0) col += textureLod(uSpecks, uv, 0.0).r * mix(vec3(0.8, 0.95, 1.0), vec3(-0.30), uPaper) * 0.7;
   // The guiding light, hidden by whatever is in front of it.
   if (uGuide > 0.0) {
     vec3 rd = normalize(uCam * vec3(c * 2.0 * asp * uTan, 1.0)), toB = uBeacon - uPos;
@@ -1310,6 +1358,52 @@ void main() {
   outColor = vec4(mix(vec3(0.94, 0.98, 0.95) * uPaper, col, uFade), 1.0);
 }`;
 
+/* ---- The last pass for one eye of a headset: no lens effects, since there are real lenses now. A dark
+   tunnel at the edges while you move keeps stomachs calm. Panels float in space. ---- */
+const POST_XR = `
+precision highp float; precision highp int;
+in vec2 vUv; out vec4 outColor;
+uniform sampler2D uTex, uCur, uBloom, uPanel, uStrip;
+uniform mat3 uCam; uniform vec3 uPos, uBeacon, uLook[8], uBoard[6], uBack[2]; uniform vec2 uOut;
+uniform float uGuide, uSharp, uTunnel, uFlash, uFade, uPaper, uDamage, uTime, uOpen;
+${COMMON}
+${LENS}
+vec3 aces(vec3 c) {
+  c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
+  c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
+  return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0);
+}
+// Where a ray meets a panel given by its middle and its two half sides; xy from 0 to 1, z < 0: not at all.
+vec3 onBoard(int i, vec3 rd) {
+  vec3 x = uBoard[i + 1], y = uBoard[i + 2], n = cross(x, y), o = uBoard[i] - uPos; float t = dot(o, n) / dot(rd, n); vec3 q = rd * t - o;
+  vec2 a = vec2(dot(q, x) / dot(x, x), dot(q, y) / dot(y, y)); return vec3(a * 0.5 + 0.5, t > 0.0 && max(abs(a.x), abs(a.y)) < 1.0 ? 1.0 : -1.0);
+}
+void main() {
+  vec2 slope = (vUv * 2.0 - 1.0) * uLens.xy + uLens.zw, e = 1.0 / uOut;
+  vec3 mid = textureLod(uTex, vUv, 0.0).rgb;
+  vec3 e0 = textureLod(uTex, vUv + vec2(e.x, 0.0), 0.0).rgb, e1 = textureLod(uTex, vUv - vec2(e.x, 0.0), 0.0).rgb;
+  vec3 e2 = textureLod(uTex, vUv + vec2(0.0, e.y), 0.0).rgb, e3 = textureLod(uTex, vUv - vec2(0.0, e.y), 0.0).rgb;
+  vec3 lo = min(mid, min(min(e0, e1), min(e2, e3))), hi = max(mid, max(max(e0, e1), max(e2, e3)));
+  vec3 col = clamp(mid + (mid - 0.25 * (e0 + e1 + e2 + e3)) * uSharp, lo, hi);
+  col += max(textureLod(uBloom, vUv, 0.0).rgb - mix(vec3(0.85), max(uBack[0], uBack[1]) * 1.25 + 0.3, uPaper), 0.0) * 0.16;
+  vec3 rd = normalize(uCam * vec3(slope, 1.0));
+  if (uGuide > 0.0) {
+    vec3 toB = uBeacon - uPos; float tb = clamp(dot(toB, rd), 0.0, textureLod(uCur, gather(vUv * 2.0 - 1.0) * 0.5 + 0.5, 0.0).a), bd = length(toB - rd * tb);
+    col = mix(col, uLook[6] * 1.25, uGuide * (0.95 * exp(-bd * bd * 1500.0) + 0.22 * exp(-bd * 11.0)));
+  }
+  float edge = length(slope);
+  col = col + uFlash * vec3(0.5, 0.10, 0.06) * smoothstep(0.3, 1.2, edge);
+  col = pow(aces(max(col, 0.0) * mix(1.95, 1.32, uPaper)), vec3(1.0 / 2.2));
+  col = mix(col, vec3(dot(col, vec3(0.3, 0.6, 0.1))) * vec3(1.05, 0.82, 0.82), uDamage * 0.35);
+  col *= 1.0 - uTunnel * smoothstep(0.42, 0.95, edge);
+  col = mix(vec3(0.94, 0.98, 0.95) * uPaper, col, uFade) * (1.0 - 0.55 * uOpen);
+  vec3 a = onBoard(0, rd), b = onBoard(3, rd);
+  vec4 menu = textureGrad(uPanel, a.xy, dFdx(a.xy), dFdy(a.xy)), strip = textureGrad(uStrip, b.xy, dFdx(b.xy), dFdy(b.xy));
+  if (b.z > 0.0) col = mix(col, strip.rgb, strip.a);
+  if (a.z > 0.0 && uOpen > 0.5) col = mix(col, menu.rgb, menu.a);
+  outColor = vec4(col + (hash12(gl_FragCoord.xy + fract(uTime * 7.0) * 311.0) - 0.5) * 0.008, 1.0);
+}`;
+
 /* =====================================================================================
    RENDERER: one full-screen quad, one material per pass
    ===================================================================================== */
@@ -1330,19 +1424,23 @@ const U = {                                       // shared by all passes
   uRes: { value: new THREE.Vector2(1, 1) }, uOut: { value: new THREE.Vector2(1, 1) }, uJit: { value: new THREE.Vector2() },
   uPos: { value: vec3() }, uPrevPos: { value: vec3() }, uSun: { value: new THREE.Vector3(0, 1, 0) },
   uToneA: { value: shells(() => new THREE.Vector2()) }, uToneX: { value: shells(vec3) }, uToneY: { value: shells(vec3) }, uMean: { value: .5 }, uFold: { value: Array(8).fill(0) },
-  uLook: { value: Array.from({ length: 8 }, vec3) }, uPaper: { value: 1 }, uBack: { value: [vec3(), vec3()] }, uSharp: { value: .5 }, uRainbow: { value: 0 }, uHue: { value: shells(() => new THREE.Matrix4()) }, uTrap: { value: new THREE.Vector2(0, 1) }, uDepth: { value: new THREE.Vector2(0, 1) }, uBloom: { value: null }, uBones: { value: Array.from({ length: 26 }, () => new THREE.Vector4()) },
-  uCam: { value: mat3() }, uPrevCam: { value: mat3() }, uBeacon: { value: new THREE.Vector3(0, 0, -3) }, uShift: { value: vec3() },
+  uLook: { value: Array.from({ length: 8 }, vec3) }, uPaper: { value: 1 }, uBack: { value: [vec3(), vec3()] }, uSharp: { value: .5 }, uRainbow: { value: 0 }, uHue: { value: shells(() => new THREE.Matrix4()) }, uTrap: { value: new THREE.Vector2(0, 1) }, uDepth: { value: new THREE.Vector2(0, 1) }, uBloom: { value: null }, uSpecks: { value: null }, uBones: { value: Array.from({ length: 26 }, () => new THREE.Vector4()) },
+  uCam: { value: mat3() }, uBody: { value: mat3() }, uLens: { value: new THREE.Vector4(1, 1, 0, 0) }, uPrevLens: { value: new THREE.Vector4(1, 1, 0, 0) }, uFovea: { value: 1 }, uTunnel: { value: 0 }, uBoard: { value: Array.from({ length: 6 }, vec3) }, uPanel: { value: null }, uStrip: { value: null }, uOpen: { value: 0 }, uPrevCam: { value: mat3() }, uBeacon: { value: new THREE.Vector3(0, 0, -3) }, uShift: { value: vec3() },
   uTan: { value: 1 }, uPrevTan: { value: 1 }, uWarp: { value: mat3() }, uReset: { value: 1 }, uStill: { value: 0 }, uKey: { value: 1 }, uGuide: { value: 0 },
   uTime: { value: 0 }, uFrame: { value: 0 },
   uRich: { value: 0 }, uWisp: { value: 0 }, uSteps: { value: 100 }, uShadow: { value: 0 }, uDust: { value: 8 },
-  uPre: { value: null }, uCur: { value: null }, uHist: { value: null }, uTex: { value: null },
+  uPre: { value: null }, uCur: { value: null }, uHist: { value: null }, uPast: { value: null }, uTex: { value: null },
   uBoost: { value: 0 }, uHit: { value: 0 }, uFlash: { value: 0 }, uVisor: { value: 1 }, uTravel: { value: 0 },
   uSpeed: { value: 0 }, uDamage: { value: 0 }, uFade: { value: 0 }, uSeed: { value: 0 },
 };
 const material = frag => new THREE.ShaderMaterial({
   glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: frag, uniforms: U, depthTest: false, depthWrite: false,
 });
-const coneMats = TILES.map(() => material('')), marchMat = material(''), taaMat = material(TAA), postMat = material(POST), bloomMat = material(BLOOM);
+const coneMats = TILES.map(() => material('')), marchMat = material(''), taaMat = material(TAA), postMat = material(POST), postXR = material(POST_XR), bloomMat = material(BLOOM);
+const speckMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SPECK_VERT, fragmentShader: SPECK, uniforms: U, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
+const specks = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), speckMat, 1); specks.frustumCulled = false;
+const speckScene = new THREE.Scene(); speckScene.add(specks);
+const speckRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), marchMat);
 quad.frustumCulled = false;
 const scene = new THREE.Scene(); scene.add(quad);
@@ -1351,8 +1449,18 @@ const makeRT = mips => new THREE.WebGLRenderTarget(4, 4, {
   type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: mips,
   minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter,
 });
-const preRTs = TILES.map(() => makeRT(false)), curRT = makeRT(true), bloomRT = makeRT(false), hist = [makeRT(false), makeRT(false)];
-let flip = 0, still = 0;            // still: frames since anything last moved
+/* Everything one eye keeps: its rays, its picture so far with the distance of every pixel, and where it
+   was when it looked last. The screen has one of these, a headset two. */
+function makeView() {
+  const pair = () => {                // colour in one texture, distance in the other
+    const rt = new THREE.WebGLRenderTarget(4, 4, { count: 2, type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), d = rt.textures[1];
+    d.format = THREE.RedFormat; d.minFilter = d.magFilter = THREE.NearestFilter; return rt;
+  };
+  return { pre: TILES.map(() => makeRT(false)), cur: makeRT(true), bloom: makeRT(false), hist: [pair(), pair()], flip: 0,
+    cam: mat3(), pos: vec3(), lens: new THREE.Vector4(1, 1, 0, 0), fresh: true };
+}
+const desk = makeView();
+let views = [desk], still = 0;      // still: frames since anything last moved
 function pass(mat, rt) { quad.material = mat; renderer.setRenderTarget(rt); renderer.render(scene, camera); }
 
 /* ---- Looks. Linear RGB: stone, pigments A B C, background, horizon, accent, suit ---- */
@@ -1386,17 +1494,18 @@ function applyLook() {
    many pixels are marched per frame and how large the picture may be (in millions). The governor
    moves the first up and down with how smoothly the frames arrive. ---- */
 const QUALITY = [
-  { name: 'LOW',  out: 1.6, budget: 0.18, steps: 60,  iters: 20, shadow: 8, dust: 5 },
-  { name: 'MED',  out: 2.4, budget: 0.27, steps: 80, iters: 24, shadow: 13, dust: 9 },
-  { name: 'HIGH', out: 3.7, budget: 0.80, steps: 140, iters: 30, shadow: 24, dust: 14 },
+  { name: 'LOW',  out: 1.6, budget: 0.11, steps: 60,  iters: 20, shadow: 8, dust: 5 },
+  { name: 'MED',  out: 2.4, budget: 0.17, steps: 80, iters: 24, shadow: 13, dust: 9 },
+  { name: 'HIGH', out: 3.7, budget: 0.5, steps: 140, iters: 30, shadow: 24, dust: 14 },
   // Experimental, for fast graphics cards: up to 4K, drawn finer than the screen where it can be, aiming for 30 frames a second.
-  { name: 'XHIGH', out: 8.3, budget: 2.4, steps: 220, iters: 44, shadow: 40, dust: 18, rich: 1, over: 1.5, frame: 33.3, first: .3 },
+  { name: 'XHIGH', out: 8.3, budget: 1.5, steps: 220, iters: 44, shadow: 40, dust: 18, rich: 1, over: 1.5, frame: 33.3, first: .3 },
 ];
 const store = {
   get(k, d) { try { return localStorage.getItem('event-horizon.' + k) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('event-horizon.' + k, v); } catch { /* private mode: not saved */ } },
 };
 const clamp3 = v => Math.min(2, Math.max(0, v || 0));
+const XR_DENSITY = 24, XR_FOVEA = .45;      // in a headset the middle gets one ray per 5 pixels at worst, the edges far fewer
 const DISTANCE = [['NEAR', 15], ['FAR', 150], ['ENDLESS', 4000]];      // render distance in body lengths
 const opt = {
   quality: Math.min(QUALITY.length - 1, Math.max(0, +store.get('quality', 1) || 0)),
@@ -1407,13 +1516,15 @@ const opt = {
 let governor = QUALITY[opt.quality].first || 1, outScale = 1;   // share of the marching budget in use, share of the picture size
 let extras = 1;                    // XHIGH's extra light and detail; given up last, when the card cannot keep up
 let ignoreUntil = 0;               // no measuring while shaders compile
-const DENSITY = 8;                // at least one marched pixel per 8 screen pixels: below that the image falls apart
+const DENSITY = 16;                // at least one marched pixel per 16 screen pixels: below that the image falls apart
+const xr = { session: null, w: 1, h: 1 };     // the headset; see VIRTUAL REALITY below
 /* Each world comes with its own colours; LOOK still changes them. */
 function enterWorld(i) {
   opt.form = i; 
   // Rainbow is kept from world to world; otherwise each world wears its own colours.
   if (LOOKS[opt.look].name !== 'RAINBOW') opt.look = form().look ? LOOKS.findIndex(x => x.name === form().look) : clamp3(+store.get('look', 0));
-  if (QUALITY[opt.quality].first) { governor = QUALITY[opt.quality].first; outScale = extras = 1; resize(); }      // every world costs something else
+  if (QUALITY[opt.quality].first) { governor = QUALITY[opt.quality].first; outScale = extras = 1; }      // every world costs something else
+  resize();
   applyLook(); compileForm(); U.uIters.value = Math.max(QUALITY[opt.quality].iters, form().iters || 0); spawn(); g.v = .8; vel.set(0, 0, 0); U.uFade.value = 0; paintOptions();
 }
 function compileForm() {                          // each structure gets its own shader variant
@@ -1421,16 +1532,22 @@ function compileForm() {                          // each structure gets its own
   marchMat.needsUpdate = true; ignoreUntil = performance.now() + 2000;
 }
 function resize() {
-  const w = innerWidth, h = innerHeight, q = QUALITY[opt.quality];
-  renderer.setPixelRatio(Math.min((devicePixelRatio || 1) * (q.over || 1), 2, Math.sqrt(q.out * 1e6 / (w * h))) * outScale);
-  renderer.setSize(w, h, false);
-  renderer.getDrawingBufferSize(U.uOut.value);
-  const out = U.uOut.value, k = Math.min(1, Math.sqrt(Math.max(q.budget * governor * 1e6 / (out.x * out.y), 1 / DENSITY)));
-  const rw = Math.max(64, Math.round(out.x * k)), rh = Math.max(64, Math.round(out.y * k));
-  U.uRes.value.set(rw, rh); curRT.setSize(rw, rh);
-  if (hist[0].width !== out.x || hist[0].height !== out.y) { for (const rt of hist) rt.setSize(out.x, out.y); U.uReset.value = 1; }
-  preRTs.forEach((rt, i) => rt.setSize(Math.ceil(rw / TILES[i]), Math.ceil(rh / TILES[i])));
-  bloomRT.setSize(Math.ceil(out.x / 4), Math.ceil(out.y / 4)); still = 0;
+  const q = QUALITY[opt.quality], out = U.uOut.value; let budget = q.budget * (form().rays || 1), density = DENSITY;      // rays: worlds with very fine grain need more
+  if (xr.session) {
+    // The headset says how large its picture is. Each eye gets half of the rays, most of them in the middle.
+    const k = Math.min(1, Math.sqrt(q.out * 1e6 / (xr.w * xr.h))) * outScale; out.set(Math.round(xr.w * k), Math.round(xr.h * k)); budget *= .5; density = XR_DENSITY;
+  } else {
+    const w = innerWidth, h = innerHeight;
+    renderer.setPixelRatio(Math.min((devicePixelRatio || 1) * (q.over || 1), 2, Math.sqrt(q.out * 1e6 / (w * h))) * outScale);
+    renderer.setSize(w, h, false); renderer.getDrawingBufferSize(out);
+  }
+  const k = Math.min(1, Math.sqrt(Math.max(budget * governor * 1e6 / (out.x * out.y), 1 / density)));
+  const rw = Math.max(64, Math.round(out.x * k)), rh = Math.max(64, Math.round(out.y * k)); U.uRes.value.set(rw, rh);
+  for (const v of views) {
+    v.cur.setSize(rw, rh); v.pre.forEach((rt, i) => rt.setSize(Math.ceil(rw / TILES[i]), Math.ceil(rh / TILES[i]))); v.bloom.setSize(Math.ceil(out.x / 4), Math.ceil(out.y / 4));
+    if (v.hist[0].width !== out.x || v.hist[0].height !== out.y) { for (const rt of v.hist) rt.setSize(out.x, out.y); v.fresh = true; }
+  }
+  if (q.dust && !xr.session) speckRT.setSize(out.x, out.y); still = 0;
   U.uSteps.value = q.steps; U.uRich.value = (q.rich || 0) * extras; U.uShadow.value = q.shadow; U.uDust.value = opt.stars ? q.dust : 0; U.uIters.value = Math.max(q.iters, form().iters || 0); U.uFar.value = DISTANCE[opt.far][1];
 }
 addEventListener('resize', resize);
@@ -1669,7 +1786,7 @@ let safeState = null, safeClock = 0, lost = 0;
 const saveState = () => { safeState = JSON.stringify({ W, L: g.L, f: fwd.toArray(), u: up.toArray(), t: target.toArray() }); };
 function rescue() {              // go back to the last spot that had room and a way down
   const s = JSON.parse(safeState); Object.assign(W, s.W); g.L = s.L; lost = 0;
-  fwd.fromArray(s.f); up.fromArray(s.u); target.fromArray(s.t); g.vx = g.vy = 0; view.copy(fwd); U.uReset.value = 1;
+  fwd.fromArray(s.f); up.fromArray(s.u); target.fromArray(s.t); g.vx = g.vy = 0; view.copy(fwd); U.uReset.value = 1; if (xr.session) U.uFade.value = 0;
 }
 // Key light: over the shoulder. It follows so slowly that it reads as fixed.
 const sunGoal = v => v.set(0, 0, 0).addScaledVector(fwd, -.55).addScaledVector(up, .62).addScaledVector(right, -.58).normalize();
@@ -1681,7 +1798,7 @@ function spawn() {
     W.twin = one(1); Object.assign(W, one(0));
   }
   measure(); aim.set(0, 0, 0); g.reach = 3; fwd.set(-s.at[0], -s.at[1], -s.at[2]); if (s.aim && g.mode !== 'title') fwd.add(side.set(...s.aim)); fwd.normalize(); up.set(...s.up); right.crossVectors(fwd, up).normalize(); up.crossVectors(right, fwd);
-  target.copy(fwd).multiplyScalar(3); view.copy(fwd); sunGoal(U.uSun.value); g.orbit = 0; score0 = 0; setBail(); calibrateTone(); U.uReset.value = 1; saveState();
+  target.copy(fwd).multiplyScalar(3); view.copy(fwd); sunGoal(U.uSun.value); g.orbit = 0; score0 = 0; setBail(); calibrateTone(); U.uReset.value = 1; xr.align = true; saveState();
 }
 
 /* =====================================================================================
@@ -1786,12 +1903,12 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') $('oSound').click();
 });
 addEventListener('keyup', e => held.delete(e.code));
-const stick = { x: 0, y: 0 }; let touching = matchMedia('(pointer: coarse)').matches;
+const stick = { x: 0, y: 0, z: 0 }; let touching = matchMedia('(pointer: coarse)').matches;
 let padZoom = 0, dragging = false, lastX = 0, lastY = 0;
 const look = (dx, dy) => { if (g.free) { g.tx += dx * .0022; g.ty += dy * .0022; return; } g.yaw = clamp(g.yaw + dx * .0016, -.6, .6); g.pitch = clamp(g.pitch - dy * .0016, -.5, .5); };
 let lockable = true;
 function lockPointer() {         // hides the pointer so that the mouse can turn you without end
-  if (!matchMedia('(pointer: fine)').matches || document.pointerLockElement || !canvas.requestPointerLock) return;
+  if (xr.session || !matchMedia('(pointer: fine)').matches || document.pointerLockElement || !canvas.requestPointerLock) return;
   try { canvas.requestPointerLock()?.catch?.(() => { lockable = false; }); } catch { lockable = false; /* dragging still works */ }
 }
 for (const b of document.querySelectorAll('#pads [data-key], #pads [data-zoom]')) {
@@ -1850,7 +1967,7 @@ addEventListener('pointermove', e => {
   else if (dragging) { look(e.clientX - lastX, e.clientY - lastY); lastX = e.clientX; lastY = e.clientY; }
 });
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && g.mode === 'playing') pause(); });
-addEventListener('blur', () => { held.clear(); padZoom = 0; liftAll(); if (g.mode === 'playing') pause(); });
+addEventListener('blur', () => { if (xr.session) return; held.clear(); padZoom = 0; liftAll(); if (g.mode === 'playing') pause(); });
 
 /* =====================================================================================
    FLOW AND UI
@@ -1887,12 +2004,12 @@ function home() { setMode('title'); panel('EVENT HORIZON', form().about || '', '
 /* Choosing a world shows it at once; from a paused flight it leaves that flight. */
 function pickWorld(i) { if (g.mode !== 'title') { g.free = false; document.documentElement.classList.remove('free'); setMode('title'); } enterWorld(i); home(); }
 function pause() {
-  liftAll(); held.clear(); padZoom = 0;
+  liftAll(); held.clear(); padZoom = 0; if (xr.session) xrMenu(true);
   setMode('paused'); panel('PAUSED', form().name + ', zoom ' + zoomText(), 'RESUME'); $('keys').innerHTML = keysHTML().replace('</b> pause', '</b> resume');
   if (document.pointerLockElement) document.exitPointerLock();
 }
 function die() {
-  liftAll();
+  liftAll(); if (xr.session) xrMenu(true);
   const s = Math.floor(g.score), record = s > g.best;
   if (record) { g.best = s; store.set('best', s); }
   setMode('over');
@@ -2079,7 +2196,7 @@ function crumb() {
 
 /* What is solid is the whole person: chest, head, hands and boots. Returns how far the nearest of them
    is from the surface, below 0 inside it; touch.n points away from the surface there. */
-const LIMBS = [0, 1, 3, 9, 11, 21, 23], touch = { n: vec3() }, knock = vec3();
+const LIMBS = [0, 1, 2, 9, 11, 17, 19], touch = { n: vec3() }, knock = vec3();
 function contact() {
   if (g.near > .16) return g.near;
   let d = g.near - BODY, x = 0, y = 0, z = 0;
@@ -2087,7 +2204,7 @@ function contact() {
   if (d < .004) { const e = .006; touch.n.set(mapJS(x + e, y, z) - mapJS(x - e, y, z), mapJS(x, y + e, z) - mapJS(x, y - e, z), mapJS(x, y, z + e) - mapJS(x, y, z - e)); if (touch.n.length() < 1e-9) touch.n.copy(fwd).negate(); touch.n.normalize(); }
   return d;
 }
-const buzz = ms => { if (touching) navigator.vibrate?.(ms); };
+const buzz = ms => { if (touching) navigator.vibrate?.(ms); if (xr.session) xrPulse(ms); };
 /* Free of the surface again, without changing size. */
 function pushOut(d) {
   for (let i = 0; i < 5 && d < .001; i++) { const a = Math.min(.04, .003 - d); advance(touch.n.x * a, touch.n.y * a, touch.n.z * a, 1); g.near = mapJS(0, 0, 0); d = contact(); }
@@ -2115,7 +2232,7 @@ function crash(d) {
    Nothing changes scale or shape unless you move or scroll. */
 const vel = vec3(), want = vec3();
 function explore(dt) {
-  const fast = down('ShiftLeft', 'ShiftRight'), ix = clamp(down('KeyD') - down('KeyA') + stick.x, -1, 1), iy = clamp(down('KeyW') - down('KeyS') + stick.y, -1, 1), iz = down('Space') - down('KeyC');
+  const fast = down('ShiftLeft', 'ShiftRight'), ix = clamp(down('KeyD') - down('KeyA') + stick.x, -1, 1), iy = clamp(down('KeyW') - down('KeyS') + stick.y, -1, 1), iz = clamp(down('Space') - down('KeyC') + stick.z, -1, 1);
   g.tx += (down('ArrowRight') - down('ArrowLeft')) * 1.3 * dt; g.ty += (down('ArrowDown') - down('ArrowUp')) * 1.1 * dt;
   g.idle = Math.abs(g.tx) + Math.abs(g.ty) > .002 ? 0 : g.idle + dt;          // time since you last turned
   const ease = 1 - Math.exp(-16 * dt), wx = g.tx * ease, wy = g.ty * ease;
@@ -2301,16 +2418,14 @@ function posePerson() {
     U.uBones.value[n++].set(right.x * x2 + up.x * y2 + fwd.x * z2, right.y * x2 + up.y * y2 + fwd.y * z2, right.z * x2 + up.z * y2 + fwd.z * z2, r * HEIGHT);
   };
   const flap = (i, s) => .035 * Math.sin(t * 17 + i * 2.1 + s) * (.5 + .25 * g.v) * (1 - .8 * calmly);
-  const add = (p, x, y, z) => [p[0] + x, p[1] + y, p[2] + z];
-  put(j[0], .086); put(j[1], .112);                                    // 0 torso
-  put(j[2], .090); put(add(j[2], 0, .012, .030), .086);                // 1 helmet; its second point is where the face is
-  for (const s of [-1, 1]) { put([s * .135, j[1][1] + .035, j[1][2]], .054); put([s * j[3][0], j[3][1] + flap(0, s) * .4, j[3][2]], .040); }      // 2-3 upper arms
-  for (const s of [-1, 1]) { put([s * j[3][0], j[3][1] + flap(0, s) * .4, j[3][2]], .040); put([s * j[4][0], j[4][1] + flap(1, s), j[4][2]], .038); }  // 4-5 forearms, gloves
-  for (const s of [-1, 1]) { put([s * .062, j[0][1] - .03, j[0][2]], .070); put([s * j[5][0], j[5][1], j[5][2]], .050); }                        // 6-7 thighs
-  const foot = s => [s * j[6][0], j[6][1] + flap(2, s) * .6, j[6][2]];
-  for (const s of [-1, 1]) { put([s * j[5][0], j[5][1], j[5][2]], .049); put(foot(s), .037); }                                                    // 8-9 shins
-  for (const s of [-1, 1]) { put(add(foot(s), 0, .015, -.005), .047); put(add(foot(s), s * .015, -.075, .045), .036); }                           // 10-11 boots
-  put(add(j[1], 0, .045, -.100), .066); put(add(j[1], 0, -.135, -.085), .058);                                                                    // 12 pack
+  put(j[0], .095); put(j[1], .125);                                    // 0 torso
+  put(j[2], .098); put(j[2], .098);                                    // 1 helmet
+  for (const s of [-1, 1]) { put([s * .13, j[1][1] + .03, j[1][2]], .055); put([s * j[3][0], j[3][1] + flap(0, s) * .4, j[3][2]], .046); }      // 2-3 upper arms
+  for (const s of [-1, 1]) { put([s * j[3][0], j[3][1] + flap(0, s) * .4, j[3][2]], .046); put([s * j[4][0], j[4][1] + flap(1, s), j[4][2]], .036); }  // 4-5 forearms
+  for (const s of [-1, 1]) { put([s * .065, j[0][1] - .03, j[0][2]], .075); put([s * j[5][0], j[5][1], j[5][2]], .056); }                        // 6-7 thighs
+  for (const s of [-1, 1]) { put([s * j[5][0], j[5][1], j[5][2]], .054); put([s * j[6][0], j[6][1] + flap(2, s) * .6, j[6][2]], .040); }          // 8-9 shins
+  const scarf = i => [.09 * i * Math.sin(t * 7 - i * 1.1) + .05 * i, .27 + .09 * i + .05 * i * Math.sin(t * 9 - i * 1.4), -.06 - .13 * i];
+  for (let i = 0; i < 3; i++) { put(scarf(i), .034 - .006 * i); put(scarf(i + 1), .028 - .006 * i); }                                            // 10-12 scarf
 }
 
 let camDist = .85, lift = 0;
@@ -2337,7 +2452,10 @@ function placeCamera(dt) {
   U.uTan.value = Math.tan((78 + 20 * g.boost * (calm < 1 ? .4 : 1) - 6 * g.brake) * Math.PI / 360) * (innerWidth < innerHeight ? 1.35 : 1) * (g.mode === 'title' && g.orbit < 11 ? g.fit : 1);
   // Is the person in the sun? One ray on the CPU, softened over time.
   const sun = U.uSun.value; U.uKey.value = damp(U.uKey.value, .25 + .75 * clamp(castJS(sun.x, sun.y, sun.z, 3) / 3, 0, 1), 6, dt);
-  // The beacon hangs just in front of the opening and glides when guidance changes its mind.
+  glowBeacon(dt);
+}
+// The beacon hangs just in front of the opening and glides when guidance changes its mind.
+function glowBeacon(dt) {
   const b = U.uBeacon.value, k = 1 - Math.exp(-3 * dt);
   b.sub(U.uShift.value).applyMatrix3(inverse.copy(U.uWarp.value).invert());
   if (!(b.length() < 12)) b.copy(target);                      // after a respawn or a long pause
@@ -2356,11 +2474,11 @@ let last = performance.now(), frame = 0;
    frames, not by GPU timers: a GPU with little to do slows its clock and then looks busy. */
 let load = 0, loads = 0, holdUntil = 0, ceiling = 9, ceilingUntil = 0;
 function govern(now, raw) {
-  if (!opt.adaptive || document.hidden || raw > .6 || now < ignoreUntil || still) { load = loads = 0; return; }
+  if (!opt.adaptive || document.hidden && !xr.session || raw > .6 || now < ignoreUntil || still) { load = loads = 0; return; }
   load += raw * 1000; if (++loads < 40 && (load < 900 || loads < 4)) return;      // very slow frames: do not wait for forty of them
-  const ms = load / loads, out = U.uOut.value, floor = out.x * out.y / DENSITY / (QUALITY[opt.quality].budget * 1e6); load = loads = 0;
+  const ms = load / loads, out = U.uOut.value, floor = out.x * out.y / (xr.session ? XR_DENSITY * .5 : DENSITY) / (QUALITY[opt.quality].budget * 1e6); load = loads = 0;
   if (now > ceilingUntil) ceiling = 9;
-  const goal = QUALITY[opt.quality].frame || 16.7;
+  const goal = xr.session ? 1000 / (xr.session.frameRate || 60) : QUALITY[opt.quality].frame || 16.7;
   if (ms > goal * 1.11) {
     ceiling = governor; ceilingUntil = now + 30000; holdUntil = now + 2000;
     if (governor > floor * 1.02) governor = Math.max(floor, governor * clamp(goal * .96 / ms, .25, .9));
@@ -2377,55 +2495,72 @@ function govern(now, raw) {
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); });
 canvas.addEventListener('webglcontextrestored', () => { U.uReset.value = 1; ignoreUntil = performance.now() + 2000; resize(); });
 
-const REST = 240;                // after this many frames without movement the image is finished
+const REST = 480;                // after this many frames without movement the image is finished
 let sunSeen = 0;
-function render() {
+/* One eye: find the surfaces, march and shade, collect, bloom, and put the picture into the target. */
+function drawView(v, finish, target) {
+  if (gl.isContextLost()) return;
+  if (v.fresh) { U.uReset.value = 1; v.fresh = false; }
+  U.uPrevCam.value.copy(v.cam); U.uPrevPos.value.copy(v.pos); U.uPrevLens.value.copy(v.lens);
+  if (still < REST) {
+    coneMats.forEach((m, i) => { U.uPre.value = i ? v.pre[i - 1].texture : null; pass(m, v.pre[i]); });
+    U.uPre.value = v.pre[v.pre.length - 1].texture; U.uPast.value = v.hist[v.flip].textures[1];
+    pass(marchMat, v.cur);
+    U.uCur.value = v.cur.texture; U.uHist.value = v.hist[v.flip].texture;
+    v.flip ^= 1; pass(taaMat, v.hist[v.flip]);
+    pass(bloomMat, v.bloom);
+  }
+  U.uCur.value = v.cur.texture; U.uTex.value = v.hist[v.flip].texture; U.uBloom.value = v.bloom.texture;
+  if (finish === postMat && U.uDust.value) {
+    specks.count = U.uDust.value * SPECK_COLS * SPECK_ROWS;
+    renderer.setRenderTarget(speckRT); renderer.setClearColor(0, 0); renderer.clear(true, false, false); renderer.render(speckScene, camera);
+  }
+  U.uSpecks.value = speckRT.texture; pass(finish, target);
+  v.cam.copy(U.uCam.value); v.pos.copy(U.uPos.value); v.lens.copy(U.uLens.value);
+}
+/* What all eyes share in this frame. */
+function beginFrame() {
   syncWorld();
-  const w = U.uWarp.value.elements, m = U.uShift.value, a = U.uCam.value.elements, b = U.uPrevCam.value.elements, sun = U.uSun.value;
-  let moved = Math.abs(m.x) + Math.abs(m.y) + Math.abs(m.z) + U.uPos.value.distanceTo(U.uPrevPos.value) + Math.abs(U.uTan.value - U.uPrevTan.value) + Math.abs(sun.x + sun.y * 2 - sunSeen);
-  for (let i = 0; i < 9; i++) moved += Math.abs(w[i] - (i % 4 ? 0 : 1)) + Math.abs(a[i] - b[i]);
-  still = U.uReset.value > .5 || !(moved < 4e-5) ? 0 : still + 1; sunSeen = sun.x + sun.y * 2;
-  U.uStill.value = still > 0 ? 1 : 0;
   U.uTime.value = g.time % 1000; U.uFrame.value = frame % 64;
   const j = (still ? still : frame % 32) + 1;
   U.uJit.value.set(halton(j, 2) - .5, halton(j, 3) - .5);
   U.uBoost.value = g.boost * calm; U.uHit.value = g.hit; U.uFlash.value = g.flash * (calm < 1 ? .35 : .9);
   U.uTravel.value = (g.travel / 4) % 2048; U.uSpeed.value = g.v;
   U.uDamage.value = g.mode === 'title' ? 0 : clamp(1 - g.hull / .5, 0, 1);
-
-  if (gl.isContextLost()) return;
-  if (still < REST) {
-    coneMats.forEach((m, i) => { U.uPre.value = i ? preRTs[i - 1].texture : null; pass(m, preRTs[i]); });
-    U.uPre.value = preRTs[1].texture;
-    pass(marchMat, curRT);
-    U.uCur.value = curRT.texture; U.uHist.value = hist[flip].texture;
-    flip ^= 1; pass(taaMat, hist[flip]);
-  }
-  if (still < REST) { U.uCur.value = curRT.texture; pass(bloomMat, bloomRT); }
+}
+function endFrame() { U.uPrevTan.value = U.uTan.value; U.uShift.value.set(0, 0, 0); U.uWarp.value.identity(); U.uReset.value = 0; frame++; }
+function render() {
+  const w = U.uWarp.value.elements, m = U.uShift.value, a = U.uCam.value.elements, b = desk.cam.elements, sun = U.uSun.value;
+  let moved = Math.abs(m.x) + Math.abs(m.y) + Math.abs(m.z) + U.uPos.value.distanceTo(desk.pos) + Math.abs(U.uTan.value - U.uPrevTan.value) + Math.abs(sun.x + sun.y * 2 - sunSeen);
+  for (let i = 0; i < 9; i++) moved += Math.abs(w[i] - (i % 4 ? 0 : 1)) + Math.abs(a[i] - b[i]);
+  still = U.uReset.value > .5 || !(moved < 4e-5) ? 0 : still + 1; sunSeen = sun.x + sun.y * 2;
+  U.uStill.value = still > 0 ? 1 : 0; U.uFovea.value = 1; U.uBody.value.copy(U.uCam.value);
+  U.uLens.value.set(U.uTan.value * U.uOut.value.x / U.uOut.value.y, U.uTan.value, 0, 0);
   U.uSharp.value += ((still ? .7 : .35) - U.uSharp.value) * .12;
-  U.uTex.value = hist[flip].texture; U.uBloom.value = bloomRT.texture; pass(postMat, null);
-
-  U.uPrevCam.value.copy(U.uCam.value); U.uPrevPos.value.copy(U.uPos.value); U.uPrevTan.value = U.uTan.value;
-  U.uShift.value.set(0, 0, 0); U.uWarp.value.identity(); U.uReset.value = 0; frame++;
+  beginFrame(); drawView(desk, postMat, null); endFrame();
 }
 
 function tick(now) {
   requestAnimationFrame(tick);
+  if (!xr.session) frameStep(now);              // a headset has a clock of its own
+}
+function frameStep(now, pose) {
   const raw = (now - last) / 1000, dt = Math.min(raw, .05); last = now;
   if (raw <= 0) return;
   govern(now, raw);
 
+  if (pose) xrBefore(pose, dt);
   if (g.mode !== 'paused') simulate(dt);
-  placeCamera(dt);
+  if (!pose) placeCamera(dt);
   U.uVisor.value = damp(U.uVisor.value, opt.visor && g.mode !== 'title' ? 1 : 0, 6, dt); if (U.uVisor.value > .998) U.uVisor.value = 1;
   U.uFade.value = damp(U.uFade.value, 1, 1.6, dt);
   audio.update(g.mode === 'playing');
-  if (g.mode === 'playing') paintHUD();
-  render();
+  if (g.mode === 'playing' && !pose) paintHUD();
+  if (pose) xrRender(pose, dt); else render();
 }
 /* Console API: add structures, inspect state, compare the GPU and CPU distance fields. */
 window.EVENT_HORIZON = {
-  state: g, world: W, enterWorld, setFree, held, vel, advance, absorb, release, map: mapJS, simulate, render, cast: castJS, ray, target, get score() { return score0; }, heading: fwd, right, up, options: opt, structures: STRUCTURES, uniforms: U,
+  state: g, stick, xr: { get hot() { return xr.hot; }, items: () => xrHits.map(h => h.label), end: () => xr.session?.end() }, world: W, enterWorld, setFree, held, vel, advance, absorb, release, map: mapJS, simulate, render, cast: castJS, ray, target, get score() { return score0; }, heading: fwd, right, up, options: opt, structures: STRUCTURES, uniforms: U,
   get resolution() { return [U.uRes.value.x, U.uRes.value.y, governor, outScale]; },
   registerStructure(s) {
     STRUCTURES.push(s); opt.form = STRUCTURES.length - 1; compileForm(); spawn(); paintOptions(); return opt.form;
@@ -2444,6 +2579,185 @@ window.EVENT_HORIZON = {
     return points.map((p, i) => ({ gpu: out[i * 4], cpu: mapJS(...p, .0002) }));
   },
 };
+
+/* =====================================================================================
+   VIRTUAL REALITY (WebXR)
+   -------------------------------------------------------------------------------------
+   The same world, drawn once for each eye. The head moves freely inside the body: it looks around
+   without turning the flight, and the world never tilts or shakes by itself. You fly where you look.
+     XR room (metres, y up, looking along -z)  --base-->  body units
+   ===================================================================================== */
+const XR_SCALE = .09;             // body units per metre: the walls are a few to some dozens of metres away
+Object.assign(xr, { layer: null, space: null, target: null, eyes: null, align: true, origin: vec3(), base: mat3(), light: mat3(), head: vec3(), gaze: vec3(), headUp: vec3(), snapped: false, sources: [], pinch: new Map(), gap: 0,
+  comfort: store.get('comfort', '1') === '1', smooth: store.get('smooth', '0') === '1', menu: false, hot: -1, painted: '', said: '', stripYaw: vec3() });
+const room = new THREE.Quaternion(), e1 = vec3(), e2 = vec3(), e3 = vec3();
+const canvasPanel = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return { c, t, x: c.getContext('2d') }; };
+const board = canvasPanel(1024, 768), strip = canvasPanel(1024, 128);
+U.uPanel.value = board.t; U.uStrip.value = strip.t;
+
+async function vrCheck() {
+  let ok = false; try { ok = !!await navigator.xr?.isSessionSupported('immersive-vr'); } catch { /* not allowed here */ }
+  $('vr').hidden = !ok;
+}
+navigator.xr?.addEventListener?.('devicechange', vrCheck); vrCheck();
+$('vr').addEventListener('click', async () => {
+  if (xr.session || xr.wait) return; xr.wait = true;
+  try {
+    const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking'] });
+    try { await enterVR(session); } catch (err) { session.end().catch(() => {}); throw err; }
+  } catch (err) { console.warn('VR:', err); $('sub').textContent = 'The headset could not be started. ' + (err.message || ''); }
+  xr.wait = false;
+});
+async function enterVR(session) {
+  await gl.makeXRCompatible();
+  const layer = new XRWebGLLayer(session, gl, { antialias: false, depth: false, stencil: false, alpha: false });
+  session.updateRenderState({ baseLayer: layer });
+  xr.space = await session.requestReferenceSpace('local'); xr.space.addEventListener?.('reset', () => { xr.align = true; });
+  xr.layer = layer; xr.target ||= new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
+  xr.target.setSize(layer.framebufferWidth, layer.framebufferHeight); renderer.setRenderTargetFramebuffer(xr.target, layer.framebuffer);
+  session.addEventListener('end', leaveVR);
+  session.addEventListener('selectstart', e => xrSelect(e, true)); session.addEventListener('selectend', e => xrSelect(e, false));
+  xr.kept = { governor, outScale }; governor = .5; outScale = 1; ceiling = 9; views = xr.eyes ||= [makeView(), makeView()]; for (const v of views) v.fresh = true;
+  xr.session = session; xr.w = xr.h = 0; xr.align = true; last = performance.now(); ignoreUntil = last + 2500;
+  if (document.pointerLockElement) document.exitPointerLock();
+  begin(g.mode === 'paused' ? g.free : true); xrMenu(false);
+  session.requestAnimationFrame(xrFrame);
+}
+function leaveVR() {
+  xr.session = null; xr.pinch.clear(); held.clear(); stick.x = stick.y = stick.z = 0; views = [desk]; desk.fresh = true; ({ governor, outScale } = xr.kept);
+  renderer.setRenderTarget(null); last = performance.now(); ignoreUntil = last + 1000; resize(); if (g.mode === 'playing') pause();
+}
+function xrFrame(time, frameXR) {
+  if (!xr.session) return; xr.session.requestAnimationFrame(xrFrame);
+  const pose = frameXR.getViewerPose(xr.space); if (!pose || xr.session.visibilityState === 'hidden') { last = time; return; }
+  // The framebuffer may be another one in every frame.
+  renderer.setRenderTargetFramebuffer(xr.target, xr.layer.framebuffer);
+  const vp = xr.layer.getViewport(pose.views[0]); if (vp.width !== xr.w || vp.height !== xr.h) { xr.w = vp.width; xr.h = vp.height; resize(); }
+  pose.frame = frameXR; frameStep(time, pose);
+}
+
+const toBody = (v, out) => out.copy(v).applyMatrix3(xr.base);       // a direction in the room, seen from the body
+/* Turn the room so that straight ahead is where the flight is heading. */
+function xrAlign(p) {
+  room.copy(p.transform.orientation); const f = e1.set(0, 0, -1).applyQuaternion(room); f.y = 0; if (f.length() < 1e-3) f.set(0, 0, -1); f.normalize();
+  right.crossVectors(fwd, up).normalize(); up.crossVectors(right, fwd).normalize();
+  const c = (hr, hf, hu) => [0, 1, 2].map(i => right.getComponent(i) * hr + fwd.getComponent(i) * hf + up.getComponent(i) * hu), x = c(-f.z, f.x, 0), y = c(0, 0, 1), z = c(f.x, f.z, 0);
+  xr.base.set(x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]); xr.light.set(right.x, up.x, fwd.x, right.y, up.y, fwd.y, right.z, up.z, fwd.z);
+  xr.origin.copy(p.transform.position); xr.stripYaw.copy(f); xr.align = false;
+}
+function xrTurn(angle) {              // about the room's own vertical, around where the head is
+  const q = new THREE.Matrix4().makeRotationY(angle), r = mat3().setFromMatrix4(q); xr.base.multiply(r);
+}
+function xrPulse(ms) { for (const s of xr.sources) { const h = s.gamepad?.hapticActuators?.[0]; h?.pulse?.(clamp(ms / 60, .2, 1), ms)?.catch?.(() => {}); } }
+
+/* Before the flight is computed: where the head is, what the hands do. */
+function xrBefore(p, dt) {
+  if (xr.align) xrAlign(p);
+  xr.sources = [...xr.session.inputSources]; let fly = 0, side1 = 0, climb = 0, turn = 0, boost = false, brake = false, press = false;
+  for (const s of xr.sources) {
+    const pad = s.gamepad, stickX = pad?.axes[2] ?? pad?.axes[0] ?? 0, stickY = pad?.axes[3] ?? pad?.axes[1] ?? 0, dead = v => Math.abs(v) < .14 ? 0 : (v - Math.sign(v) * .14) / .86, on = i => !!pad?.buttons[i]?.pressed;
+    if (pad && pad.mapping === 'xr-standard' && pad.axes.length > 2) {
+      if (s.handedness === 'left') { side1 += dead(stickX); fly -= dead(stickY); brake ||= on(0); } else { turn += dead(stickX); climb -= dead(stickY); boost ||= on(0); }
+      press ||= on(4) || on(5);
+    }
+  }
+  // Bare hands: a pinch flies ahead; both hands pinched, pulling them apart shrinks you.
+  const held2 = [...xr.pinch.values()].filter(s => !(s.gamepad?.axes.length > 2)); if (held2.length === 1 && !xr.menu) fly += 1;
+  const gripped = xr.sources.filter(s => s.gamepad?.axes.length > 2 ? s.gamepad.buttons[1]?.pressed : held2.includes(s)), at = gripped.map(s => p.frame.getPose(s.gripSpace || s.targetRaySpace, xr.space)?.transform.position).filter(Boolean);
+  if (at.length === 2 && !xr.menu) { const l = Math.max(.03, Math.hypot(at[0].x - at[1].x, at[0].y - at[1].y, at[0].z - at[1].z)); if (xr.gap && g.free) g.zoom = clamp(g.zoom + Math.log(l / xr.gap) * 1.6, -1.2, 1.2); xr.gap = l; } else xr.gap = 0;
+  if (press && !xr.pressed) xrMenu(!xr.menu); xr.pressed = press;
+  if (xr.menu) fly = side1 = climb = turn = 0;
+  if (xr.smooth) xrTurn(-turn * 1.4 * dt); else if (Math.abs(turn) > .6) { if (!xr.snapped) { xrTurn(-Math.sign(turn) * Math.PI / 6); xr.snapped = true; } } else if (Math.abs(turn) < .3) xr.snapped = false;
+  stick.x = side1; stick.y = fly; stick.z = climb;
+  held[boost && !xr.menu ? 'add' : 'delete']('ShiftLeft'); held[brake && !g.free && !xr.menu ? 'add' : 'delete']('Space');
+  xrPoint(p);
+
+  // You fly where you look. In a fall the opening ahead still pulls a little, and more when you look into the void.
+  room.copy(p.transform.orientation);
+  toBody(e1.set(0, 0, -1).applyQuaternion(room), xr.gaze); toBody(e1.set(0, 1, 0).applyQuaternion(room), xr.headUp);
+  if (g.mode !== 'title') { fwd.copy(xr.gaze); if (!g.free) fwd.addScaledVector(e2.copy(target).normalize(), g.ahead > 11 ? 3 : .35).normalize(); up.copy(xr.headUp); right.crossVectors(fwd, up).normalize(); up.crossVectors(right, fwd).normalize(); }
+  if (!g.free) stick.x = stick.y = 0;
+}
+
+/* Both eyes. Steps of the head are followed, but not through a wall. */
+function xrRender(p, dt) {
+  posePerson(); glowBeacon(dt); beginFrame();
+  U.uVisor.value = 1; still = 0; U.uStill.value = 0; U.uFovea.value = XR_FOVEA; U.uSharp.value = .35; U.uBoost.value = 0; U.uHit.value = 0;
+  const pace = g.mode === 'playing' ? (g.free ? clamp(g.pace * .45, 0, .6) : clamp(.45 + g.v * .1, 0, .85)) : 0; U.uTunnel.value = damp(U.uTunnel.value, xr.comfort ? pace : 0, 4, dt); U.uOpen.value = xr.menu ? 1 : 0;
+  // The light follows a turn of the body slowly, so that nothing changes colour at a turn of the head.
+  const l = xr.light.elements, b = xr.base.elements, k = 1 - Math.exp(-.4 * dt);
+  e1.set(l[3], l[4], l[5]).lerp(e2.set(b[3], b[4], b[5]), k).normalize(); e2.set(l[0], l[1], l[2]).lerp(e3.set(b[0], b[1], b[2]), k); e3.crossVectors(e1, e2).normalize().negate(); e2.crossVectors(e3, e1).normalize();
+  xr.light.set(e2.x, e1.x, e3.x, e2.y, e1.y, e3.y, e2.z, e1.z, e3.z); U.uBody.value.copy(xr.light);
+  const limit = Math.max(.01, g.near * .7); xr.head.copy(p.transform.position).sub(xr.origin); toBody(xr.head, xr.head).multiplyScalar(XR_SCALE).clampLength(0, limit);
+  xrPlace(p);
+  p.views.forEach((view1, i) => {
+    if (i > 1) return; const t = view1.transform, m = view1.projectionMatrix, vp = xr.layer.getViewport(view1); room.copy(t.orientation);
+    const r = toBody(e1.set(1, 0, 0).applyQuaternion(room), e1), u = toBody(e2.set(0, 1, 0).applyQuaternion(room), e2), f = toBody(e3.set(0, 0, -1).applyQuaternion(room), e3);
+    U.uCam.value.set(r.x, u.x, f.x, r.y, u.y, f.y, r.z, u.z, f.z);
+    e1.copy(t.position).sub(p.transform.position); U.uPos.value.copy(xr.head).addScaledVector(toBody(e1, e1), XR_SCALE);      // half the distance between the eyes
+    U.uLens.value.set(1 / m[0], 1 / m[5], m[8] / m[0], m[9] / m[5]);
+    xr.target.viewport.set(vp.x, vp.y, vp.width, vp.height); drawView(views[i], postXR, xr.target);
+  });
+  endFrame();
+}
+
+/* ---- Panels. The strip hangs low in front of you; pointing at it and selecting opens the menu. ---- */
+function xrMenu(on) { xr.menu = on; xr.painted = ''; xr.place = on; if (on) { stick.x = stick.y = stick.z = 0; held.clear(); } }
+function xrPlace(p) {
+  room.copy(p.transform.orientation); const f = e1.set(0, 0, -1).applyQuaternion(room); f.y = 0; if (f.length() > .2) { f.normalize(); if (f.dot(xr.stripYaw) < .75) xr.stripYaw.lerp(f, .05).normalize(); }
+  const lay = (at, dir, down1, far, w, h) => {                 // a board that faces the head
+    const c = Math.cos(down1), n = e2.set(dir.x * c, -Math.sin(down1), dir.z * c), x = e3.set(-dir.z, 0, dir.x), y = new THREE.Vector3().crossVectors(x, n);
+    toBody(n, U.uBoard.value[at]).multiplyScalar(far * XR_SCALE).add(xr.head); toBody(x, U.uBoard.value[at + 1]).multiplyScalar(w * XR_SCALE); toBody(y, U.uBoard.value[at + 2]).multiplyScalar(h * XR_SCALE);
+  };
+  if (xr.place) { xr.menuYaw = (f.length() > .2 ? f : xr.stripYaw).clone().normalize(); xr.place = false; }
+  if (xr.menuYaw) lay(0, xr.menuYaw, .06, 1.7, .8, .6);
+  lay(3, xr.stripYaw, .62, 1.3, .44, .055); xrPaint();
+}
+const xrHits = [];
+function xrPoint(p) {                  // what each hand points at
+  xr.hot = -1; xr.dot = null; xr.onStrip = false;
+  for (const s of xr.sources) {
+    const t = p.frame.getPose(s.targetRaySpace, xr.space)?.transform; if (!t) continue; room.copy(t.orientation);
+    const o = toBody(e1.copy(t.position).sub(xr.origin), e1).multiplyScalar(XR_SCALE), d = toBody(e2.set(0, 0, -1).applyQuaternion(room), e2);
+    for (const i of xr.menu ? [0] : [3]) {
+      const [c, x, y] = U.uBoard.value.slice(i), n = e3.crossVectors(x, y), k = n.dot(d); if (Math.abs(k) < 1e-9 || !x.lengthSq()) continue;
+      const far = new THREE.Vector3().copy(c).sub(o), q = far.dot(n) / k; if (q < 0) continue; const h = new THREE.Vector3().copy(d).multiplyScalar(q).sub(far), a = h.dot(x) / x.lengthSq(), b = h.dot(y) / y.lengthSq();
+      if (Math.abs(a) > 1 || Math.abs(b) > (i ? 1.6 : 1)) continue;
+      if (i) { xr.onStrip = true; continue; }
+      xr.dot = [(a * .5 + .5) * board.c.width, (.5 - b * .5) * board.c.height]; const f = xrHits.findIndex(r => xr.dot[0] > r.x && xr.dot[0] < r.x + r.w && xr.dot[1] > r.y && xr.dot[1] < r.y + r.h); if (f >= 0) xr.hot = f;
+    }
+  }
+}
+function xrSelect(e, on) {
+  if (!on) { xr.pinch.delete(e.inputSource); return; }
+  if (xr.menu) { const b = xrHits[xr.hot]; if (b) { audio.start(); b.fn(); xr.painted = ''; xrPulse(12); } return; }
+  if (xr.onStrip) { pause(); return; }
+  xr.pinch.set(e.inputSource, e.inputSource);
+}
+/* The menu is painted again only when something on it changes. */
+function xrPaint() {
+  const live = g.mode === 'playing' || g.mode === 'paused', say = [form().name, 'ZOOM ' + zoomText(), g.free ? '' : 'SCORE ' + Math.floor(g.score).toLocaleString('en-US') + '   SHIELD ' + Math.round(g.hull * 100) + '%', xr.onStrip ? 'SELECT FOR MENU' : 'MENU'].join('|');
+  if (say !== xr.said && (xr.saidAt ??= 0) + 120 < performance.now()) {
+    xr.said = say; xr.saidAt = performance.now(); const { c, x, t } = strip, [name, zoom, score, menu] = say.split('|'); x.clearRect(0, 0, c.width, c.height); x.fillStyle = xr.onStrip ? 'rgba(40,48,60,.92)' : 'rgba(6,9,14,.72)'; x.fillRect(0, 0, c.width, c.height);
+    x.font = '34px ui-monospace, Menlo, Consolas, monospace'; x.textBaseline = 'middle'; x.fillStyle = '#eaf4f8'; x.fillText(name, 32, 40); x.fillText(zoom, 32, 90); x.textAlign = 'right'; x.fillStyle = '#ffc163'; x.fillText(menu, c.width - 32, 40); x.fillStyle = '#eaf4f8'; x.fillText(score, c.width - 32, 90); x.textAlign = 'left'; t.needsUpdate = true;
+  }
+  if (!xr.menu) return;
+  xrHits.length = 0; const add = (label, x, y, w, h, fn, on) => xrHits.push({ label, x, y, w, h, fn, on });
+  const go = free => { xrMenu(false); if (g.mode === 'paused') { if (g.free !== free) setFree(free); setMode('playing'); } else begin(free); };
+  if (g.mode === 'paused') add('RESUME', 40, 96, 300, 76, () => go(g.free), true);
+  add('EXPLORE', g.mode === 'paused' ? 362 : 40, 96, 300, 76, () => go(true)); add('FALL', g.mode === 'paused' ? 684 : 362, 96, 300, 76, () => go(false));
+  STRUCTURES.slice(0, 15).forEach((w, i) => add(w.name, 40 + i % 3 * 322, 212 + Math.floor(i / 3) * 70, 300, 58, () => { const free = g.free; pickWorld(i); g.free = free; begin(free); setMode('paused'); xrMenu(true); }, i === opt.form));
+  const y = 590, item = (label, i, fn) => add(label, 40 + i % 3 * 322, y + Math.floor(i / 3) * 76, 300, 62, fn);
+  item('LOOK ' + LOOKS[opt.look].name, 0, () => $('oLook').click()); item('QUALITY ' + QUALITY[opt.quality].name, 1, () => $('oQuality').click()); item('SOUND ' + (opt.sound ? 'ON' : 'OFF'), 2, () => $('oSound').click());
+  item('TURN ' + (xr.smooth ? 'SMOOTH' : 'IN STEPS'), 3, () => { xr.smooth = !xr.smooth; store.set('smooth', +xr.smooth); }); item('COMFORT ' + (xr.comfort ? 'ON' : 'OFF'), 4, () => { xr.comfort = !xr.comfort; store.set('comfort', +xr.comfort); }); item('LEAVE VR', 5, () => xr.session.end());
+  const key = JSON.stringify([xrHits.map(h => h.label + !!h.on), xr.hot, xr.dot?.map(v => Math.round(v / 2)), g.mode]); if (key === xr.painted) return; xr.painted = key;
+  const { c, x, t } = board; x.clearRect(0, 0, c.width, c.height); x.fillStyle = 'rgba(6,9,14,.93)'; x.fillRect(0, 0, c.width, c.height); x.textBaseline = 'middle'; x.textAlign = 'left';
+  x.fillStyle = '#eaf4f8'; x.font = '300 40px "Helvetica Neue", "Segoe UI", system-ui, sans-serif'; x.fillText(g.mode === 'over' ? 'SIGNAL LOST' : 'EVENT HORIZON', 40, 50); x.font = '22px ui-monospace, Menlo, Consolas, monospace'; x.textAlign = 'right'; x.fillStyle = '#9fb0b8'; x.fillText(live ? form().name + '  ' + zoomText() : 'SCORE ' + Math.floor(g.score).toLocaleString('en-US'), c.width - 40, 50);
+  x.textAlign = 'center'; x.font = '24px ui-monospace, Menlo, Consolas, monospace';
+  xrHits.forEach((b, i) => { const hot = i === xr.hot; x.fillStyle = hot ? '#ffc163' : b.on ? '#eaf4f8' : 'rgba(255,255,255,.07)'; x.fillRect(b.x, b.y, b.w, b.h); x.fillStyle = hot || b.on ? '#05070d' : '#eaf4f8'; x.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 1, b.w - 16); });
+  if (xr.dot) { x.beginPath(); x.arc(xr.dot[0], xr.dot[1], 9, 0, 7); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 3; x.strokeStyle = '#05070d'; x.stroke(); }
+  t.needsUpdate = true;
+}
 
 applyLook(); paintOptions(); resize(); compileForm(); spawn(); home();
 requestAnimationFrame(tick);

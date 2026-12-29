@@ -15,6 +15,7 @@ Fall into a three-dimensional fractal, for ever. One HTML file, no build step.
   - **Nacre** is a hall of touching mother-of-pearl spheres and spirals: the limit set of a Kleinian group, turned inside out.
 - **No bottom**: each world is a single structure. Finished iterations are absorbed on the CPU, so the zoom does not run into the limits of floating-point numbers.
 - **Fall or explore**: steer and dodge for a score, or fly freely and stop anywhere. The walls are solid: hitting one head-on costs far more shield than a scrape.
+- **Virtual reality**: the same worlds, drawn for each eye, right in the browser.
 - **Your own equations**: click **+ YOUR OWN** and type or paste a formula, LaTeX included. For example:
 
 ```
@@ -41,6 +42,20 @@ z = z^3 - 3z x^2 + z y^2 + z0
 
 - **Fall**: drag anywhere to steer; the further you drag, the harder you turn. Hold **BOOST** or **BRAKE** with the other thumb.
 - **Explore**: the left thumb flies, the right thumb turns, two fingers shrink and grow.
+
+## In VR
+
+Open the page in the browser of a VR headset, or on a PC with a headset connected, and press **ENTER VR**. The button only shows up when a headset is available. You fly where you look.
+
+| | Controllers |
+|---|---|
+| **Left stick** | fly |
+| **Right stick** | turn in steps, up and down |
+| **Triggers** | right: fast, left: brake in a fall |
+| **Both grips** | pull your hands apart to shrink, together to grow |
+| **A B X Y** | menu: worlds, colours, quality, comfort |
+
+Bare hands work too: pinch to fly, pinch with both hands and pull apart to shrink, and point at the strip in front of you to open the menu. Start with Explore; Fall is intense. The edges darken while you move, which helps against motion sickness; COMFORT in the menu turns that off. These worlds are heavy to draw, so a headset on its own should start with quality LOW, and a PC with a fast graphics card looks best. So far VR has been tested with an emulated headset only: reports are welcome.
 
 ## Run it yourself
 
