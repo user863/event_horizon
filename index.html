@@ -28,9 +28,26 @@ SOFTWARE.
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" sizes="192x192" href="media/icon.png">
+<link rel="apple-touch-icon" href="media/icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>EVENT HORIZON: MANDELBROT</title>
+<title>Event Horizon: Mandelbrot | Free 3D Fractal Game</title>
+<meta name="description" content="Fall into an infinite 3D fractal and never reach the bottom. A free browser game with ten worlds, from the Mandelbulb to the Menger sponge. No download.">
+<link rel="canonical" href="https://user863.github.io/event_horizon/">
+<meta name="robots" content="max-image-preview:large">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Event Horizon: Mandelbrot">
+<meta property="og:title" content="Event Horizon: Mandelbrot, a 3D fractal game">
+<meta property="og:description" content="Fall into an infinite 3D fractal and never reach the bottom. A free browser game with ten worlds, from the Mandelbulb to the Menger sponge. No download.">
+<meta property="og:url" content="https://user863.github.io/event_horizon/">
+<meta property="og:image" content="https://user863.github.io/event_horizon/media/fall.jpg">
+<meta property="og:image:width" content="1080">
+<meta property="og:image:height" content="608">
+<meta property="og:image:alt" content="A small white figure falling into a rainbow-coloured Mandelbulb">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":["VideoGame","WebApplication"],"name":"Event Horizon: Mandelbrot","alternateName":"Event Horizon Fractal Game","url":"https://user863.github.io/event_horizon/","image":"https://user863.github.io/event_horizon/media/fall.jpg","description":"Fall into an infinite 3D fractal and never reach the bottom. A free browser game with ten worlds, from the Mandelbulb to the Menger sponge. No download.","genre":["Fractal game","Exploration","Endless runner"],"gamePlatform":["Web browser","Mobile browser"],"applicationCategory":"GameApplication","operatingSystem":"Any","playMode":"SinglePlayer","inLanguage":"en","isAccessibleForFree":true,"license":"https://opensource.org/license/mit","author":{"@type":"Person","name":"JB","url":"https://github.com/user863"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
 <style>
   :root {
     --ink: rgba(226, 240, 246, .92);
@@ -94,9 +111,10 @@ SOFTWARE.
   html.free #right { visibility: hidden; }
   #keys { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 20px; min-height: 18px; }
   body.title #keys, body.over #keys { display: none; }
-  #coffee { display: inline-flex; align-items: center; gap: 9px; margin-top: 14px; padding: 6px 10px; color: var(--ink); font-size: 14px; text-decoration: none; transition: color .15s; }
-  #coffee:hover { color: var(--gold); } #coffee:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
-  html.touch #coffee { margin-top: 6px; padding: 13px 16px; }
+  #foot { display: flex; justify-content: center; margin-top: 14px; }
+  #foot a { display: inline-flex; align-items: center; gap: 9px; padding: 6px 10px; color: var(--ink); font-size: 14px; text-decoration: none; transition: color .15s; }
+  #foot a:hover { color: var(--gold); } #foot a:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  html.touch #foot { margin-top: 6px; } html.touch #foot a { padding: 13px 16px; }
   #coffee svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.2; }
   /* Your own equation: a sheet at the side, so that the world stays in view. */
   #editor { display: none; position: fixed; left: 0; top: 0; bottom: 0; width: min(480px, 100vw); padding: 28px 30px; z-index: 6; overflow-y: auto; background: rgba(var(--veil), .93); }
@@ -111,6 +129,14 @@ SOFTWARE.
   #edSay { min-height: 36px; margin-top: 12px; color: var(--hot); font-size: 13px; }
   #edDo { display: flex; gap: 10px; } #edDo button { padding: 11px 20px; border: 1px solid var(--ink); } #edDo #edBuild { flex: 1; background: var(--ink); color: var(--onink); font-weight: 600; }
   #edDo button:hover { background: var(--gold); border-color: var(--gold); color: var(--onink); }
+  /* About: the same kind of sheet. Without WebGL it stays open next to the error message. */
+  #about { display: none; position: fixed; left: 0; top: 0; bottom: 0; width: min(480px, 100vw); padding: 28px 30px; z-index: 6; overflow-y: auto; font-size: 13px; background: rgb(var(--veil)); outline: 0; }
+  body.reading #about, body.failed #about { display: block; } body.reading #panel, body.failed #panel { visibility: hidden; }
+  #about h3 { margin: 20px 0 5px; font-size: 13px; font-weight: 600; } #about p + p, #about dl + p { margin-top: 10px; } #about b, #about dt { font-weight: 600; } #about a { color: inherit; } #about a:hover { color: var(--gold); }
+  #about dt { margin-top: 6px; } #about dd { color: var(--dim); }
+  #abClose { margin-top: 22px; padding: 11px 20px; border: 1px solid var(--ink); } #abClose:hover { background: var(--gold); border-color: var(--gold); color: var(--onink); }
+  body.failed #about { z-index: 10; } body.failed #abClose { display: none; } body.failed #fail { left: min(480px, 100vw); }
+  @media (max-width: 760px) { body.failed #fail { left: 0; bottom: 60%; } body.failed #about { top: 40%; } }
   /* Touch: a few buttons to hold; dragging anywhere else looks around. */
   #pads { display: none; position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 4; justify-content: center; gap: 8px; }
   #pads button { flex: 1; min-width: 0; padding: 0 2px; max-width: 120px; min-height: 54px; background: rgba(var(--veil), .78); border: 1px solid var(--line); touch-action: none; -webkit-user-select: none; user-select: none; }
@@ -126,10 +152,10 @@ SOFTWARE.
     .bar { width: 110px; } .cluster { padding: 10px 12px; } #left { left: 12px; } #right { right: 12px; }
     #opts { left: 12px; right: 12px; top: 10px; justify-content: center; gap: 0 14px; } #note { top: 84px; }
     #worlds button { padding: 7px 10px; } #starts { gap: 8px; } #go, #roam, #vr { min-width: 0; flex: 1 1 96px; padding: 11px 6px; }
-    #worlds, #starts { margin-top: 14px; } html.touch #coffee { margin: 2px 0 -30px; }      /* uses the free strip below, so that the title stays clear of the figure */
+    #worlds, #starts { margin-top: 14px; } html.touch #foot { margin: 2px 0 -30px; }      /* uses the free strip below, so that the title stays clear of the figure */
   }
   @media (pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 560px) { #worlds .desk { display: none; } }
-  @media (max-height: 560px) { #worlds, #starts, #keys { margin-top: 10px; } #coffee, html.touch #coffee { margin-top: 2px; padding-block: 8px; } #sub { margin-top: 4px; } #go, #roam, #vr { padding: 7px 18px; } h1 { font-size: 26px; } }
+  @media (max-height: 560px) { #worlds, #starts, #keys { margin-top: 10px; } #foot, html.touch #foot { margin-top: 2px; } #foot a, html.touch #foot a { padding-block: 8px; } #sub { margin-top: 4px; } #go, #roam, #vr { padding: 7px 18px; } h1 { font-size: 26px; } }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js" } }
@@ -159,8 +185,22 @@ SOFTWARE.
     <button id="vr" class="none"><b>ENTER VR</b><span id="vrSub">connect your headset first</span></button>
   </div>
   <div id="keys"></div>
-  <a id="coffee" href="https://buymeacoffee.com/mandelbulb" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6.5h9v4a3 3 0 0 1-3 3h-3a3 3 0 0 1-3-3zM11.5 7.5h1a1.75 1.75 0 0 1 0 3.5h-1M5.5 4.5v-2M8.5 4.5v-2"/></svg>BUY ME A COFFEE</a>
+  <div id="foot"><a id="aboutLink" href="#about">ABOUT THE GAME</a><a id="coffee" href="https://buymeacoffee.com/mandelbulb" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6.5h9v4a3 3 0 0 1-3 3h-3a3 3 0 0 1-3-3zM11.5 7.5h1a1.75 1.75 0 0 1 0 3.5h-1M5.5 4.5v-2M8.5 4.5v-2"/></svg>BUY ME A COFFEE</a></div>
 </div>
+
+<article id="about" aria-labelledby="abTitle" tabindex="-1">
+  <h2 id="abTitle">A 3D FRACTAL GAME</h2>
+  <p>Event Horizon: Mandelbrot is a free fractal game that runs in your browser. You are a small figure falling into a fractal, a shape that shows new detail however far you zoom in. There is no bottom.</p>
+  <h3>How to play</h3>
+  <p><b>Fall</b>: steer through the gaps, dodge the walls and score for as long as your shield lasts. <b>Explore</b>: fly where you like, stop anywhere, and shrink or grow to see more.</p>
+  <h3>The worlds</h3>
+  <dl><dt>Golden Lace</dt><dd>An infinite ball full of holes, built from the golden ratio.</dd><dt>Mandelbox</dt><dd>A box that keeps folding in on itself.</dd><dt>Mandelbulb</dt><dd>The famous Mandelbrot set, but in 3D.</dd><dt>Menger sponge</dt><dd>An infinite cube full of holes.</dd><dt>Sierpinski</dt><dd>A pyramid made of pyramids.</dd><dt>Quaternion Julia</dt><dd>A 3D slice of a four-dimensional shape.</dd><dt>Apollonian Caves</dt><dd>Caves within caves.</dd><dt>Gplot²</dt><dd>Tunnels made from two Hofstadter butterflies.</dd><dt>Karst</dt><dd>Terraces upon terraces.</dd><dt>Nacre</dt><dd>An infinite spiral of pearls.</dd></dl>
+  <p>You can also type in your own equation and fall into that.</p>
+  <h3>What you need</h3>
+  <p>A computer or phone with a current browser. There is nothing to install. Phones get seven of the ten worlds, because the other three need a faster machine. If it runs slowly, lower QUALITY at the top. There is a VR mode for headsets too.</p>
+  <p>The code is open source: <a href="https://github.com/user863/event_horizon">event_horizon on GitHub</a>.</p>
+  <button type="button" id="abClose">BACK</button>
+</article>
 
 <form id="editor" autocomplete="off">
   <h2>YOUR OWN WORLD</h2>
@@ -186,7 +226,7 @@ SOFTWARE.
 </div>
 <div id="fail" role="alert"></div>
 <script>
-  function fail(msg) { var f = document.getElementById('fail'); f.style.display = 'grid'; f.textContent = msg; }
+  function fail(msg) { var f = document.getElementById('fail'); f.style.display = 'grid'; f.textContent = msg; document.body.classList.add('failed'); }
 </script>
 
 <script type="module" onerror="fail('Could not load Three.js from the CDN. Check your connection and reload.')">
@@ -1895,7 +1935,8 @@ const down = (...codes) => codes.some(c => held.has(c)) ? 1 : 0;
 const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyC', 'ShiftLeft', 'ShiftRight']);
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (document.body.classList.contains('editing')) { if (e.code === 'Escape') closeEditor(); return; }      // typing, not flying
+  if (document.body.classList.contains('editing')) { if (e.code === 'Escape') closeEditor(); return; }
+  if (document.body.classList.contains('reading')) { if (e.code === 'Escape') closeAbout(); return; }      // typing, not flying
   if (g.mode === 'playing' && GAME_KEYS.has(e.code)) { held.add(e.code); e.preventDefault(); }
   if (e.repeat) return;
   if (e.code === 'KeyP' || e.code === 'Escape') { if (g.mode === 'playing') pause(); else if (g.mode === 'paused' && e.code === 'KeyP') begin(g.free); }
@@ -2079,6 +2120,11 @@ $('editor').addEventListener('submit', e => {
   keepOwn(); home(); $('sub').textContent = 'Your own equation: ' + w.notes.join(', '); closeEditor();
 });
 $('edClose').addEventListener('click', closeEditor);
+function openAbout() { document.body.classList.add('reading'); $('about').scrollTop = 0; $('about').focus(); }
+function closeAbout() { document.body.classList.remove('reading'); $('aboutLink').focus({ preventScroll: true }); }
+$('aboutLink').addEventListener('click', e => { e.preventDefault(); openAbout(); });
+$('abClose').addEventListener('click', closeAbout);
+if (location.hash === '#about') openAbout();
 $('edDelete').addEventListener('click', () => { STRUCTURES.splice(editing, 1); keepOwn(); pickWorld(Math.min(editing, STRUCTURES.length - 1)); closeEditor(); });
 
 const option = (id, fn) => $(id).addEventListener('click', () => { fn(); paintOptions(); if (g.mode === 'playing') $(id).blur(); });

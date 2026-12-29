@@ -1,6 +1,6 @@
 # Event Horizon: Mandelbrot
 
-Fall into a three-dimensional fractal, for ever. One HTML file, no build step.
+A free 3D fractal game for the browser: fall into a fractal, for ever. One HTML file, no build step.
 
 **[Play it in your browser](https://user863.github.io/event_horizon/)**
 
