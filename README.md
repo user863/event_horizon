@@ -46,7 +46,7 @@ z = z^3 - 3z x^2 + z y^2 + z0
 
 ## In VR
 
-Open the page in the browser of a VR headset, or on a PC with a headset connected, and press **ENTER VR**. The button only shows up when a headset is available. You fly where you look.
+Open the page in the browser of a VR headset, or on a PC with a headset connected, and press **ENTER VR**. You fly where you look.
 
 | | Controllers |
 |---|---|

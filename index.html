@@ -90,7 +90,7 @@ SOFTWARE.
   #starts span:empty { display: none; }
   #go { background: var(--ink); color: var(--onink); }
   #go:hover, #roam:hover, #vr:hover { background: var(--gold); border-color: var(--gold); color: var(--onink); }
-  body.paused #roam, body.paused:not(.choose) #worlds { display: none; }
+  body.paused #roam, body.paused #vr.none, body.paused:not(.choose) #worlds { display: none; }
   html.free #right { visibility: hidden; }
   #keys { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 20px; min-height: 18px; }
   body.title #keys, body.over #keys { display: none; }
@@ -125,7 +125,7 @@ SOFTWARE.
   @media (max-width: 760px) {
     .bar { width: 110px; } .cluster { padding: 10px 12px; } #left { left: 12px; } #right { right: 12px; }
     #opts { left: 12px; right: 12px; top: 10px; justify-content: center; gap: 0 14px; } #note { top: 84px; }
-    #worlds button { padding: 7px 10px; } #go, #roam, #vr { min-width: 0; flex: 1 1 150px; padding: 11px 12px; }
+    #worlds button { padding: 7px 10px; } #starts { gap: 8px; } #go, #roam, #vr { min-width: 0; flex: 1 1 96px; padding: 11px 6px; }
     #worlds, #starts { margin-top: 14px; } html.touch #coffee { margin: 2px 0 -30px; }      /* uses the free strip below, so that the title stays clear of the figure */
   }
   @media (pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 560px) { #worlds .desk { display: none; } }
@@ -156,7 +156,7 @@ SOFTWARE.
   <div id="starts">
     <button id="go"><b id="goText">FALL</b><span id="goSub">steer, dodge, score</span></button>
     <button id="roam"><b>EXPLORE</b><span>fly freely, stop anywhere</span></button>
-    <button id="vr" hidden><b>ENTER VR</b><span>put on your headset</span></button>
+    <button id="vr" class="none"><b>ENTER VR</b><span id="vrSub">connect your headset first</span></button>
   </div>
   <div id="keys"></div>
   <a id="coffee" href="https://buymeacoffee.com/mandelbulb" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6.5h9v4a3 3 0 0 1-3 3h-3a3 3 0 0 1-3-3zM11.5 7.5h1a1.75 1.75 0 0 1 0 3.5h-1M5.5 4.5v-2M8.5 4.5v-2"/></svg>BUY ME A COFFEE</a>
@@ -1293,7 +1293,7 @@ vec4 figure(vec2 uv) {
     person(p, part);
     for (int i = 0; i < 4; i++) { vec3 k = 1.0 - 2.0 * vec3(((i + 3) >> 1) & 1, (i >> 1) & 1, i & 1); n += k * person(p + k * 0.0006, x); }
     n = normalize(n + 1e-9);
-    vec3 alb = part == 1.0 ? vec3(0.88) : part > 9.5 ? uLook[6] : part > 7.5 ? uLook[7] * 0.35 : uLook[7];
+    vec3 alb = part == 1.0 ? vec3(0.88) : part > 7.5 && part < 9.5 ? uLook[7] * 0.35 : uLook[7];
     vec3 col = light(alb, n, rd, uKey, 1.0, part == 1.0 ? 0.6 : 0.12) + pow(1.0 - max(dot(n, -rd), 0.0), 3.0) * 0.25 * uKey * (1.0 - uPaper);
     sum += vec4(col, 1.0) * cover * 0.25;
   }
@@ -1472,17 +1472,18 @@ let views = [desk], still = 0;      // still: frames since anything last moved
 function pass(mat, rt) { quad.material = mat; renderer.setRenderTarget(rt); renderer.render(scene, camera); }
 
 /* ---- Looks. Linear RGB: stone, pigments A B C, background, horizon, accent, suit ---- */
+const WHITE = [.90, .90, .86];      // the person wears white in every scheme
 const LOOKS = [
-  { name: 'JADE', paper: 1, sky: ['#c4e6d0', '#dcf1e4'], colors: [[.58, .60, .50], [.085, .23, .06], [.23, .34, .17], [.46, .48, .40], [1.75, 1.95, 1.80], [1.25, 1.62, 1.40], [1.0, .30, .05], [.85, .10, .035]] },
-  { name: 'PRISM', paper: 0, colors: [[.11, .21, .29], [.80, .012, .40], [.80, .03, .05], [.72, .56, .015], [.012, .011, .022], [.035, .018, .06], [.25, .95, 1.0], [.90, .90, .86]] },
-  { name: 'RAINBOW', paper: 0, colors: [[.13, .19, .25], [.80, .02, .03], [.80, .58, .02], [.03, .08, .70], [.012, .011, .022], [.035, .018, .06], [.25, .95, 1.0], [.90, .90, .86]] },      // creases take HUES instead of the pigments
-  { name: 'VERDIGRIS', paper: 1, sky: ['#efe2c6', '#cfe5e2'], colors: [[.88, .80, .66], [.10, .56, .48], [.80, .34, .10], [.24, .44, .66], [1.72, 1.85, 1.80], [1.90, 1.80, 1.55], [1.0, .42, .10], [.80, .12, .03]] },
-  { name: 'TERRACOTTA', paper: 1, sky: ['#efe3cc', '#b9d6e8'], colors: [[.66, .40, .24], [.36, .055, .035], [.72, .30, .05], [.05, .20, .22], [1.05, 1.55, 1.95], [1.75, 1.65, 1.45], [1.0, .55, .08], [.02, .16, .20]] },
-  { name: 'GLACIER', paper: 0, colors: [[.42, .60, .72], [.015, .10, .55], [.02, .42, .50], [.28, .10, .55], [.008, .030, .050], [.020, .085, .115], [1.0, .35, .10], [.95, .28, .05]] },
-  { name: 'CORAL', paper: 1, sky: ['#f3d2c6', '#f4e3de'], colors: [[.86, .70, .60], [.78, .13, .10], [.70, .08, .26], [.86, .44, .10], [1.95, 1.62, 1.55], [1.90, 1.42, 1.30], [.10, .55, .60], [.02, .22, .30]] },
-  { name: 'GILT', paper: 0, colors: [[.30, .19, .10], [.85, .46, .08], [.66, .17, .05], [.03, .34, .24], [.016, .010, .008], [.050, .026, .014], [.40, .85, 1.0], [.80, .84, .88]] },
-  { name: 'BONE', paper: 0, wisps: .55, colors: [[.46, .42, .37], [.44, .37, .23], [.38, .32, .37], [.46, .41, .33], [.018, .012, .050], [.040, .026, .110], [1.0, .55, .18], [.90, .16, .04]] },
-  { name: 'NACRE', paper: 0, wisps: .35, colors: [[.50, .42, .39], [.60, .12, .28], [.66, .32, .07], [.05, .32, .42], [.010, .012, .040], [.050, .028, .105], [.35, .95, .90], [.92, .30, .06]] },
+  { name: 'JADE', paper: 1, sky: ['#c4e6d0', '#dcf1e4'], colors: [[.58, .60, .50], [.085, .23, .06], [.23, .34, .17], [.46, .48, .40], [1.75, 1.95, 1.80], [1.25, 1.62, 1.40], [1.0, .30, .05], WHITE] },
+  { name: 'PRISM', paper: 0, colors: [[.11, .21, .29], [.80, .012, .40], [.80, .03, .05], [.72, .56, .015], [.012, .011, .022], [.035, .018, .06], [.25, .95, 1.0], WHITE] },
+  { name: 'RAINBOW', paper: 0, colors: [[.13, .19, .25], [.80, .02, .03], [.80, .58, .02], [.03, .08, .70], [.012, .011, .022], [.035, .018, .06], [.25, .95, 1.0], WHITE] },      // creases take HUES instead of the pigments
+  { name: 'VERDIGRIS', paper: 1, sky: ['#efe2c6', '#cfe5e2'], colors: [[.88, .80, .66], [.10, .56, .48], [.80, .34, .10], [.24, .44, .66], [1.72, 1.85, 1.80], [1.90, 1.80, 1.55], [1.0, .42, .10], WHITE] },
+  { name: 'TERRACOTTA', paper: 1, sky: ['#efe3cc', '#b9d6e8'], colors: [[.66, .40, .24], [.36, .055, .035], [.72, .30, .05], [.05, .20, .22], [1.05, 1.55, 1.95], [1.75, 1.65, 1.45], [1.0, .55, .08], WHITE] },
+  { name: 'GLACIER', paper: 0, colors: [[.42, .60, .72], [.015, .10, .55], [.02, .42, .50], [.28, .10, .55], [.008, .030, .050], [.020, .085, .115], [1.0, .35, .10], WHITE] },
+  { name: 'CORAL', paper: 1, sky: ['#f3d2c6', '#f4e3de'], colors: [[.86, .70, .60], [.78, .13, .10], [.70, .08, .26], [.86, .44, .10], [1.95, 1.62, 1.55], [1.90, 1.42, 1.30], [.10, .55, .60], WHITE] },
+  { name: 'GILT', paper: 0, colors: [[.30, .19, .10], [.85, .46, .08], [.66, .17, .05], [.03, .34, .24], [.016, .010, .008], [.050, .026, .014], [.40, .85, 1.0], WHITE] },
+  { name: 'BONE', paper: 0, wisps: .55, colors: [[.46, .42, .37], [.44, .37, .23], [.38, .32, .37], [.46, .41, .33], [.018, .012, .050], [.040, .026, .110], [1.0, .55, .18], WHITE] },
+  { name: 'NACRE', paper: 0, wisps: .35, colors: [[.50, .42, .39], [.60, .12, .28], [.66, .32, .07], [.05, .32, .42], [.010, .012, .040], [.050, .028, .105], [.35, .95, .90], WHITE] },
 ];
 /* The light that comes out of the tone mapper as this screen colour (POST, run backwards). */
 const RRT = new THREE.Matrix3().set(.59719, .35458, .04823, .07600, .90834, .01566, .02840, .13383, .83777).invert();
@@ -2607,11 +2608,13 @@ U.uPanel.value = board.t; U.uStrip.value = strip.t;
 
 async function vrCheck() {
   let ok = false; try { ok = !!await navigator.xr?.isSessionSupported('immersive-vr'); } catch { /* not allowed here */ }
-  $('vr').hidden = !ok;
+  $('vr').classList.toggle('none', !ok); $('vrSub').textContent = ok ? 'put on your headset' : 'connect your headset first';
 }
 navigator.xr?.addEventListener?.('devicechange', vrCheck); vrCheck();
 $('vr').addEventListener('click', async () => {
-  if (xr.session || xr.wait) return; xr.wait = true;
+  if (xr.session || xr.wait) return;
+  if ($('vr').classList.contains('none')) { $('sub').textContent = 'Connect your headset first'; return; }
+  xr.wait = true;
   try {
     const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking'] });
     try { await enterVR(session); } catch (err) { session.end().catch(() => {}); throw err; }
