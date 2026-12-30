@@ -25,7 +25,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 -->
-<html lang="en">
+<html lang="en" data-paper="1">
 <head>
 <meta charset="utf-8">
 <link rel="icon" type="image/png" sizes="192x192" href="media/icon.png">
@@ -64,6 +64,11 @@ SOFTWARE.
   }
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; background: #020308; overflow: hidden; color: var(--ink); font: 12px/1.5 var(--mono); }
+  html[data-paper="1"] body { background: linear-gradient(#d7efe0 0%, #d7efe0 13%, #d6efe0 25%, #d4eedd 38%, #cfebda 50%, #cae9d6 63%, #c6e7d2 75%, #c3e6cf 88%, #c1e4cd 100%); }
+  /* A picture of the first frame, shown until the graphics card is ready. */
+  #poster { position: fixed; visibility: hidden; pointer-events: none; transition: opacity .5s; -webkit-mask: radial-gradient(closest-side, #000 88%, transparent); mask: radial-gradient(closest-side, #000 88%, transparent); }
+  #poster img { display: block; width: 100%; height: 100%; } #poster.gone, html[data-paper="0"] #poster { opacity: 0; }
+  @media (max-height: 560px) { #poster { display: none; } }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
@@ -160,8 +165,16 @@ SOFTWARE.
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js" } }
 </script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.core.min.js">
+<script>
+  // Before anything is drawn: finger controls or not, and which start picture fits the colours chosen earlier.
+  if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('touch');
+  try { if (+localStorage.getItem('event-horizon.look')) document.documentElement.dataset.paper = 0; } catch (e) { /* not saved here */ }
+</script>
 </head>
-<body>
+<body class="title">
+<picture id="poster"><source media="(orientation: portrait)" srcset="media/start-tall.webp"><img src="media/start-wide.webp" width="720" height="720" alt="" fetchpriority="high"></picture>
 <div id="hud" aria-hidden="true">
   <div id="note"></div>
   <div id="left" class="cluster">
@@ -177,8 +190,8 @@ SOFTWARE.
 
 <div id="panel">
   <h1 id="title">EVENT HORIZON</h1>
-  <p id="sub"></p>
-  <div id="worlds" role="radiogroup" aria-label="World"></div>
+  <p id="sub">An infinite ball full of holes, built from the golden ratio</p>
+  <div id="worlds" role="radiogroup" aria-label="World"><button role="radio" aria-checked="true" tabindex="0">GOLDEN LACE</button><button class="desk" role="radio" aria-checked="false" tabindex="-1">MANDELBOX</button><button role="radio" aria-checked="false" tabindex="-1">MANDELBULB</button><button role="radio" aria-checked="false" tabindex="-1">MENGER SPONGE</button><button role="radio" aria-checked="false" tabindex="-1">SIERPINSKI</button><button role="radio" aria-checked="false" tabindex="-1">QUATERNION JULIA</button><button class="desk" role="radio" aria-checked="false" tabindex="-1">APOLLONIAN CAVES</button><button class="desk" role="radio" aria-checked="false" tabindex="-1">GPLOT²</button><button role="radio" aria-checked="false" tabindex="-1">KARST</button><button role="radio" aria-checked="false" tabindex="-1">NACRE</button><button class="more">+ YOUR OWN</button></div>
   <div id="starts">
     <button id="go"><b id="goText">FALL</b><span id="goSub">steer, dodge, score</span></button>
     <button id="roam"><b>EXPLORE</b><span>fly freely, stop anywhere</span></button>
@@ -222,10 +235,20 @@ SOFTWARE.
 <div id="stick" aria-hidden="true"><i></i></div>
 
 <div id="opts">
-  <button id="oForm"></button><button id="oQuality"></button><button id="oFar"></button><button id="oLook"></button><button id="oStars"></button><button id="oVisor"></button><button id="oSound"></button>
+  <button id="oForm">WORLD <b>GOLDEN LACE</b></button><button id="oQuality">QUALITY <b>MED</b></button><button id="oFar">DISTANCE <b>ENDLESS</b></button><button id="oLook">LOOK <b>JADE</b></button><button id="oStars" aria-pressed="true">STARS <b>ON</b></button><button id="oVisor" aria-pressed="false">VISOR <b>OFF</b></button><button id="oSound" aria-pressed="true">SOUND <b>ON</b></button>
 </div>
 <div id="fail" role="alert"></div>
 <script>
+  // Puts the start picture exactly where the game will draw the same thing (see "Title:" in simulate).
+  var early = null;
+  function placePoster() {
+    var el = function (id) { return document.getElementById(id); }, top = el('opts').getBoundingClientRect().bottom, room = Math.max(60, el('title').getBoundingClientRect().top - top), H = innerHeight;
+    var mid = Math.min(.5, Math.max(.15, (top + room / 2) / H)) * H, size = 1.09 * .62 * H / Math.min(3, Math.max(1, .62 * H / Math.min(room, innerWidth * .85)));
+    el('poster').style.cssText = 'visibility:visible;width:' + size + 'px;height:' + size + 'px;top:' + (mid - size / 2) + 'px;left:' + (innerWidth - size) / 2 + 'px';
+  }
+  placePoster(); addEventListener('resize', placePoster);
+  // A press that comes before the game has loaded is kept for later.
+  ['go', 'roam'].forEach(function (id) { document.getElementById(id).addEventListener('click', function () { early = id; }); });
   function fail(msg) { var f = document.getElementById('fail'); f.style.display = 'grid'; f.textContent = msg; document.body.classList.add('failed'); }
 </script>
 
@@ -1456,7 +1479,18 @@ void main() {
    RENDERER: one full-screen quad, one material per pass
    ===================================================================================== */
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' }); }
+/* No graphics card: the processor would have to calculate every pixel. Such a machine keeps the start
+   picture until something is pressed, instead of being busy with a picture nobody asked for yet. */
+let slow = false;
+try {
+  const canvas = document.createElement('canvas'), wish = { alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' };
+  let context = canvas.getContext('webgl2', { ...wish, failIfMajorPerformanceCaveat: true });
+  if (!context) { slow = true; context = canvas.getContext('webgl2', wish); }
+  if (!context) throw new Error('no WebGL 2');
+  const info = context.getExtension('WEBGL_debug_renderer_info');
+  if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(context.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER))) slow = true;
+  renderer = new THREE.WebGLRenderer({ ...wish, canvas, context });
+}
 catch (e) { fail('This game needs WebGL 2, which is not available in this browser.'); throw e; }
 renderer.autoClear = false;
 document.body.prepend(renderer.domElement);
@@ -1557,7 +1591,7 @@ const clamp3 = v => Math.min(2, Math.max(0, v || 0));
 const XR_DENSITY = 24, XR_FOVEA = .45;      // in a headset the middle gets one ray per 5 pixels at worst, the edges far fewer
 const DISTANCE = [['NEAR', 15], ['FAR', 150], ['ENDLESS', 4000]];      // render distance in body lengths
 const opt = {
-  quality: Math.min(QUALITY.length - 1, Math.max(0, +store.get('quality', 1) || 0)),
+  quality: Math.min(QUALITY.length - 1, Math.max(0, +store.get('quality', slow ? 0 : 1) || 0)),
   adaptive: true,                // false pins the tier's full resolution
   form: 0, look: clamp3(+store.get('look', 0)), stars: store.get('stars', '1') === '1',
   visor: store.get('visor2', '0') === '1', sound: store.get('sound', '1') === '1', far: clamp3(+store.get('far', 2)),
@@ -1569,7 +1603,7 @@ const DENSITY = 16;                // at least one marched pixel per 16 screen p
 const xr = { session: null, w: 1, h: 1 };     // the headset; see VIRTUAL REALITY below
 /* Each world comes with its own colours; LOOK still changes them. */
 function enterWorld(i) {
-  opt.form = i; 
+  wake(); opt.form = i;
   // Rainbow is kept from world to world; otherwise each world wears its own colours.
   if (LOOKS[opt.look].name !== 'RAINBOW') opt.look = form().look ? LOOKS.findIndex(x => x.name === form().look) : clamp3(+store.get('look', 0));
   if (QUALITY[opt.quality].first) { governor = QUALITY[opt.quality].first; outScale = extras = 1; }      // every world costs something else
@@ -2041,6 +2075,7 @@ function setFree(on) {
   hint();
 }
 function begin(free) {
+  if (slow) wake();
   audio.start(); held.clear(); document.activeElement?.blur(); lockPointer();
   if (g.mode !== 'paused') {
     Object.assign(g, { v: .8, vx: 0, vy: 0, yaw: 0, pitch: 0, bank: 0, boost: 0, brake: 0, hull: 1, energy: 1,
@@ -2127,7 +2162,7 @@ $('abClose').addEventListener('click', closeAbout);
 if (location.hash === '#about') openAbout();
 $('edDelete').addEventListener('click', () => { STRUCTURES.splice(editing, 1); keepOwn(); pickWorld(Math.min(editing, STRUCTURES.length - 1)); closeEditor(); });
 
-const option = (id, fn) => $(id).addEventListener('click', () => { fn(); paintOptions(); if (g.mode === 'playing') $(id).blur(); });
+const option = (id, fn) => $(id).addEventListener('click', () => { if (slow) wake(); fn(); paintOptions(); if (g.mode === 'playing') $(id).blur(); });
 option('oQuality', () => { opt.quality = (opt.quality + 1) % QUALITY.length; governor = QUALITY[opt.quality].first || 1; outScale = extras = 1; store.set('quality', opt.quality); resize(); });
 /* In flight this opens the list instead of throwing your place away. */
 option('oForm', () => {
@@ -2597,9 +2632,27 @@ function render() {
   beginFrame(); drawView(desk, postMat, null); endFrame();
 }
 
+/* Start. The shaders compile in the background while the start picture stands in, so that the page
+   answers at once; then the live picture takes over from the same position. */
+let awake = false;
+function wake() {
+  if (awake) return;
+  awake = true; last = performance.now(); ignoreUntil = last + 2000;
+  if (U.uPaper.value && !opt.look && !opt.form) U.uFade.value = 1;      // it is already there: no fading in
+  requestAnimationFrame(() => requestAnimationFrame(() => { $('poster').classList.add('gone'); setTimeout(() => $('poster').remove(), 700); }));
+  removeEventListener('resize', placePoster);
+}
+function warmUp() {
+  const s = new THREE.Scene(), end = new THREE.Scene(); end.add(new THREE.Mesh(quad.geometry, postMat));
+  for (const m of [...coneMats, marchMat, taaMat, bloomMat]) s.add(new THREE.Mesh(quad.geometry, m));
+  renderer.setRenderTarget(desk.cur); const jobs = [renderer.compileAsync(s, camera), renderer.compileAsync(speckScene, camera)];
+  renderer.setRenderTarget(null); jobs.push(renderer.compileAsync(end, camera));
+  return Promise.race([Promise.all(jobs), new Promise(done => setTimeout(done, 15000))]);
+}
+
 function tick(now) {
   requestAnimationFrame(tick);
-  if (!xr.session) frameStep(now);              // a headset has a clock of its own
+  if (awake && !xr.session) frameStep(now);              // a headset has a clock of its own
 }
 function frameStep(now, pose) {
   const raw = (now - last) / 1000, dt = Math.min(raw, .05); last = now;
@@ -2818,7 +2871,8 @@ function xrPaint() {
   t.needsUpdate = true;
 }
 
-applyLook(); paintOptions(); resize(); compileForm(); spawn(); home();
+applyLook(); paintOptions(); resize(); compileForm(); spawn(); home(); if (early) $(early).click();
+if (!slow) warmUp().catch(err => console.warn(err)).then(wake);
 requestAnimationFrame(tick);
 </script>
 </body>
